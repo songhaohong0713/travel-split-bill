@@ -145,11 +145,7 @@ async def add_placeholder(
             raise _not_found()
         if _member_count(session, trip_id) >= MAX_TRIP_MEMBERS:
             raise _full()
-        if session.scalar(
-            select(TripMember.id).where(
-                TripMember.trip_id == trip_id, TripMember.nickname == body.nickname
-            )
-        ):
+        if body.nickname in _shown_names(session, trip_id):
             raise _name_taken()
         session.add(User(id=placeholder_id, wechat_openid_hash=None))
         session.flush()
@@ -169,6 +165,18 @@ async def add_placeholder(
             "nickname": body.nickname,
             "is_placeholder": True,
         }
+    }
+
+
+def _shown_names(session, trip_id) -> set[str]:
+    """The name each member is listed under: the trip's, else the account's."""
+    rows = session.execute(
+        select(TripMember.nickname, User.nickname)
+        .join(User, User.id == TripMember.user_id, isouter=True)
+        .where(TripMember.trip_id == trip_id)
+    ).all()
+    return {
+        name for trip_name, account_name in rows if (name := trip_name or account_name)
     }
 
 

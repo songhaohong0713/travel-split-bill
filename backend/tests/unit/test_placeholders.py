@@ -286,3 +286,47 @@ def test_removal_ignores_being_listed_but_not_paying_owing_or_settling():
     for used in (owes_nothing, payer, receiver, rounding, revoked, planned):
         assert removal(used, "p") is None
     assert removal(s, "nobody") == {"expenses": []}
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+@pytest.mark.parametrize("claimer", ["b", "y"])
+def test_record_without_a_payer_never_blocks_a_claim(revoked, claimer):
+    """A two-member-shaped record that names one party has no pair to reorder."""
+    s = pair_trip("a")
+    lone = {
+        "id": "offset",
+        "currency": "CNY",
+        "amount": "0.00",
+        "from_participant_id": None,
+        "to_participant_id": "a",
+        "allocations": [{"date": "2020-01-05", "amount": "0.00"}],
+        "offset_only": True,
+    }
+    if revoked:
+        lone["revoked_at"] = "2020-01-06T00:00:00+00:00"
+    s["state"]["payments"].append(lone)
+
+    rewrite = claim(s, "a", claimer)
+
+    record = next(p for p in rewrite["state"]["payments"] if p["id"] == "offset")
+    assert (record["from_participant_id"], record["to_participant_id"]) == (
+        None,
+        claimer,
+    )
+    assert record["allocations"] == lone["allocations"]
+
+
+def test_revoked_record_without_parties_does_not_block_but_a_live_one_does():
+    s = pair_trip("a")
+    unread = {
+        "id": "old",
+        "currency": "CNY",
+        "allocations": [{"date": "2020-01-01", "amount": "1.00"}],
+        "revoked_at": "t",
+    }
+    s["state"]["payments"].append(unread)
+    assert claim(s, "a", "r")["state"]["payments"][-1] == unread
+
+    del s["state"]["payments"][-1]["revoked_at"]
+    with pytest.raises(ClaimRefused):
+        claim(s, "a", "r")

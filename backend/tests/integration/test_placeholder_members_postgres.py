@@ -21,7 +21,8 @@ def deployed(file, start, end):
 # Tables and functions as deployed before this migration.
 SETUP = (
     """
-CREATE TABLE users (id varchar(36) PRIMARY KEY, wechat_openid_hash text);
+CREATE TABLE users (id varchar(36) PRIMARY KEY, wechat_openid_hash text,
+  nickname varchar(40));
 CREATE TABLE trips (id varchar(36) PRIMARY KEY,
   owner_id varchar(36) NOT NULL REFERENCES users(id), name text NOT NULL,
   default_currency varchar(3) NOT NULL, start_date date, end_date date,
@@ -368,6 +369,13 @@ def test_claim_in_a_trip_without_a_ledger_row_creates_one_only_when_asked(call):
 def test_names_are_unique_and_a_full_trip_without_placeholders_issues_no_link(call):
     add(call, "p")
     assert add(call, "q", name="小王") == {"name_taken": True}
+    # A member without a trip nickname is listed under the account's name.
+    call.run("UPDATE users SET nickname='小周' WHERE id='m'")
+    assert add(call, "q", name="小周") == {"name_taken": True}
+    call.run("UPDATE trip_members SET nickname='老周' WHERE user_id='m'")
+    assert add(call, "q2", name="老周") == {"name_taken": True}
+    assert add(call, "q3", name="小周")["id"] == "q3"
+    call.run("DELETE FROM trip_members WHERE user_id='q3'")
     assert rows(call, "SELECT count(*) FROM users WHERE id='q'") == ["0"]
     call.run(
         "INSERT INTO users(id) VALUES ('u1'),('u2'),('u3'),('u4');"

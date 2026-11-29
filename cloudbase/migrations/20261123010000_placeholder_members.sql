@@ -14,7 +14,8 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM trip_members WHERE trip_id=p_trip_id AND user_id=p_user_id) THEN RETURN jsonb_build_object('not_found', true); END IF;
   IF (SELECT count(*) FROM trip_members WHERE trip_id=p_trip_id) >= 6 THEN RETURN jsonb_build_object('full', true); END IF;
   -- People pick a placeholder by name when they claim one, and a claim cannot be undone.
-  IF EXISTS (SELECT 1 FROM trip_members WHERE trip_id=p_trip_id AND nickname=p_nickname) THEN RETURN jsonb_build_object('name_taken', true); END IF;
+  -- Compared with the name each member is listed under: the trip's own, else the account's.
+  IF EXISTS (SELECT 1 FROM trip_members tm LEFT JOIN users u ON u.id=tm.user_id WHERE tm.trip_id=p_trip_id AND coalesce(nullif(tm.nickname, ''), nullif(u.nickname, ''))=p_nickname) THEN RETURN jsonb_build_object('name_taken', true); END IF;
   INSERT INTO users(id, wechat_openid_hash) VALUES (p_placeholder_id, NULL);
   INSERT INTO trip_members(id, trip_id, user_id, nickname, is_placeholder, added_by) VALUES (p_member_id, p_trip_id, p_placeholder_id, p_nickname, true, p_user_id);
   RETURN jsonb_build_object('id', p_placeholder_id, 'nickname', p_nickname);

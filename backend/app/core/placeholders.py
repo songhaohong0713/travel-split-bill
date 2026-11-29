@@ -95,10 +95,9 @@ def _keep_pair_view(record, old, new):
     reader, the deployed client included, still sees the same money.
     """
     pair = (record.get("from_participant_id"), record.get("to_participant_id"))
-    if new not in pair:
+    if new not in pair or None in pair:
+        # Without a counterpart there is no pair whose order could change.
         return record
-    if None in pair:
-        raise ClaimRefused("这段旅行有缺少付款方或收款方的旧结清记录")
     other = pair[0] if pair[1] == new else pair[1]
     if (old < other) == (new < other):
         return record
@@ -146,13 +145,15 @@ def claim(snapshot, old, new):
     before = snapshot["state"]
     if any(
         _is_pair_format(payment)
-        and None
-        in (payment.get("from_participant_id"), payment.get("to_participant_id"))
+        and not {"from_participant_id", "to_participant_id"} <= set(payment)
         for payment in before.get("payments", [])
+        if not payment.get("revoked_at")
     ):
-        # Such a record is read through the trip's first two members, which a
-        # new id can change. No writer produces one; refuse rather than guess.
-        raise ClaimRefused("这段旅行有缺少付款方或收款方的旧结清记录")
+        # A record that names no parties at all is read through the trip's
+        # first two members, which a new id can change. No released writer
+        # produces one; refuse rather than guess. A revoked record is never
+        # read, and one that names a single party has no pair to reorder.
+        raise ClaimRefused("这段旅行有缺少付款方和收款方的旧结清记录")
     state = renamed(_with_fixed_proposal(snapshot, new), old, new)
     state["payments"] = [
         _keep_pair_view(payment, old, new) if _is_pair_format(payment) else payment

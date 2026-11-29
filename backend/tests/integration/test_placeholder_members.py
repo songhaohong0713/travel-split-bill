@@ -805,3 +805,16 @@ def test_two_members_of_a_trip_cannot_show_the_same_name(ledger):
     assert again.json()["error"]["code"] == "MEMBER_NAME_TAKEN"
     assert len(members(c, base)) == 3
     assert add(c, base, "小王二").status_code == 201
+    # b has no nickname in this trip, so the list shows the account's name.
+    with SessionLocal() as session:
+        session.get(User, "b").nickname = "小周"
+        session.commit()
+    assert [m["nickname"] for m in members(c, base)][1] == "小周"
+    assert add(c, base, "小周").json()["error"]["code"] == "MEMBER_NAME_TAKEN"
+    # Once b goes by another name here, the account's name is free again.
+    renamed = c.patch(
+        base + "/members/me", headers=auth("b"), json={"nickname": "老周"}
+    )
+    assert renamed.status_code == 200
+    assert add(c, base, "老周").json()["error"]["code"] == "MEMBER_NAME_TAKEN"
+    assert add(c, base, "小周").status_code == 201
