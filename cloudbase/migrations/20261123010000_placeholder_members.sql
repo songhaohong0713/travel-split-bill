@@ -13,6 +13,8 @@ BEGIN
   PERFORM id FROM trips WHERE id=p_trip_id FOR UPDATE;
   IF NOT EXISTS (SELECT 1 FROM trip_members WHERE trip_id=p_trip_id AND user_id=p_user_id) THEN RETURN jsonb_build_object('not_found', true); END IF;
   IF (SELECT count(*) FROM trip_members WHERE trip_id=p_trip_id) >= 6 THEN RETURN jsonb_build_object('full', true); END IF;
+  -- People pick a placeholder by name when they claim one, and a claim cannot be undone.
+  IF EXISTS (SELECT 1 FROM trip_members WHERE trip_id=p_trip_id AND nickname=p_nickname) THEN RETURN jsonb_build_object('name_taken', true); END IF;
   INSERT INTO users(id, wechat_openid_hash) VALUES (p_placeholder_id, NULL);
   INSERT INTO trip_members(id, trip_id, user_id, nickname, is_placeholder, added_by) VALUES (p_member_id, p_trip_id, p_placeholder_id, p_nickname, true, p_user_id);
   RETURN jsonb_build_object('id', p_placeholder_id, 'nickname', p_nickname);
@@ -30,6 +32,12 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM trip_members WHERE trip_id=p_trip_id AND user_id=p_user_id) THEN RETURN jsonb_build_object('not_found', true); END IF;
   IF NOT EXISTS (SELECT 1 FROM trip_members WHERE trip_id=p_trip_id AND user_id=p_placeholder_id AND is_placeholder) THEN RETURN jsonb_build_object('not_found', true); END IF;
   IF tsb_ledger_snapshot(p_trip_id, p_user_id) IS DISTINCT FROM p_expected THEN RETURN jsonb_build_object('conflict', true); END IF;
+  -- Saving an expense locks its row first and the trip second. Do not wait for
+  -- such a save while holding the trip: answer "changed" and let the caller retry.
+  BEGIN
+    PERFORM 1 FROM expenses WHERE trip_id=p_trip_id AND id IN (SELECT value->>'id' FROM jsonb_array_elements(coalesce(p_expenses, '[]'::jsonb))) FOR UPDATE NOWAIT;
+  EXCEPTION WHEN lock_not_available THEN RETURN jsonb_build_object('conflict', true);
+  END;
   FOR v_change IN SELECT value FROM jsonb_array_elements(coalesce(p_expenses, '[]'::jsonb)) LOOP
     UPDATE expenses SET payload_json=(v_change->'payload')::json, revision=revision+1 WHERE id=v_change->>'id' AND trip_id=p_trip_id;
     IF NOT FOUND THEN RAISE EXCEPTION 'TSB_PLACEHOLDER_EXPENSE_MISSING'; END IF;
@@ -86,6 +94,14 @@ BEGIN
   IF NOT (v_check ? 'trip_id') THEN RETURN v_check; END IF;
   v_trip_id := v_check->>'trip_id';
   IF tsb_ledger_snapshot(v_trip_id, v_check->>'owner_id') IS DISTINCT FROM p_expected THEN RETURN jsonb_build_object('conflict', true); END IF;
+  -- The state may only be left out for a trip that has no ledger row and no settlement.
+  IF p_state IS NULL AND (EXISTS (SELECT 1 FROM trip_ledgers WHERE trip_id=v_trip_id) OR jsonb_array_length(coalesce(p_payments, '[]'::jsonb)) > 0) THEN RAISE EXCEPTION 'TSB_CLAIM_STATE_MISSING'; END IF;
+  -- Saving an expense locks its row first and the trip second. Do not wait for
+  -- such a save while holding the trip: answer "changed" and let the caller retry.
+  BEGIN
+    PERFORM 1 FROM expenses WHERE trip_id=v_trip_id AND id IN (SELECT value->>'id' FROM jsonb_array_elements(coalesce(p_expenses, '[]'::jsonb))) FOR UPDATE NOWAIT;
+  EXCEPTION WHEN lock_not_available THEN RETURN jsonb_build_object('conflict', true);
+  END;
   INSERT INTO users(id, wechat_openid_hash) VALUES (p_user_id, NULL) ON CONFLICT (id) DO NOTHING;
   -- The row is kept, so the member keeps its place, name and join time.
   UPDATE trip_members SET user_id=p_user_id, is_placeholder=false WHERE trip_id=v_trip_id AND user_id=p_placeholder_id AND is_placeholder;

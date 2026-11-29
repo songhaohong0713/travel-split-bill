@@ -61,6 +61,18 @@ def _in_use() -> HTTPException:
     )
 
 
+def _name_taken() -> HTTPException:
+    # People pick a placeholder by name when they claim one, and a claim
+    # cannot be undone, so two members must not show the same name.
+    return HTTPException(
+        409,
+        detail={
+            "code": "MEMBER_NAME_TAKEN",
+            "message": "这段旅行里已经有同名的成员，请换一个名字",
+        },
+    )
+
+
 def _unavailable() -> HTTPException:
     return HTTPException(
         409,
@@ -125,12 +137,20 @@ async def add_placeholder(
             raise _not_found()
         if result.get("full"):
             raise _full()
+        if result.get("name_taken"):
+            raise _name_taken()
     else:
         _lock_trip(session, trip_id, None)
         if not _is_member(session, trip_id, user_id):
             raise _not_found()
         if _member_count(session, trip_id) >= MAX_TRIP_MEMBERS:
             raise _full()
+        if session.scalar(
+            select(TripMember.id).where(
+                TripMember.trip_id == trip_id, TripMember.nickname == body.nickname
+            )
+        ):
+            raise _name_taken()
         session.add(User(id=placeholder_id, wechat_openid_hash=None))
         session.flush()
         session.add(

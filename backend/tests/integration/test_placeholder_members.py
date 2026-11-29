@@ -307,6 +307,7 @@ def test_claim_keeps_every_net_balance_and_settlement_amount(ledger):
     spend(c, base, {"a": "100", "b": "100", p: "100"}, payer="a", day=D1)
     spend(c, base, {"a": "60", p: "60"}, payer="b", day=D2)
     spend(c, base, {"b": "30"}, payer=p, day=D2)
+    untouched, _ = spend(c, base, {"b": "10"}, payer="a", day=D2)
     assert confirm(c, base, p, "a", [D1]).status_code == 201
     assert mark(c, base, "b", "a", [D1]).status_code == 201
     before = ledger_people(c, base, "a", {p: "r"})
@@ -361,7 +362,8 @@ def test_claim_keeps_every_net_balance_and_settlement_amount(ledger):
         assert p not in str(ledger_row.state_json)
         for record in session.scalars(select(ExpenseRecord)):
             assert p not in str(record.payload_json)
-            assert record.revision == 2
+            # Only expenses that named the placeholder get a new revision.
+            assert record.revision == (1 if record.id == untouched["id"] else 2)
     # The open mark between the two others is still good, and r now acts alone.
     data, _ = view(c, base, "r")
     assert [m["stale"] for m in data["payer_marks"]] == [False]
@@ -455,14 +457,19 @@ def test_claim_that_fails_half_way_changes_nothing(ledger, monkeypatch):
                 session.get(TripLedger, TRIP(base)).revision,
                 session.get(User, p) is not None,
                 session.get(User, "r") is not None,
+                sorted(
+                    (a.payment_id, str(a.occurred_at), a.amount)
+                    for a in session.scalars(select(PaymentAllocationRecord))
+                ),
             )
 
     snapshot = stored()
 
-    def fail(*_):
+    def fail(session, _):
+        # Every rewritten row has reached the database by now.
+        session.flush()
         raise RuntimeError("database went away")
 
-    # Everything is rewritten by then; only deleting the user row is left.
     monkeypatch.setattr("app.api.v1.placeholders._delete_placeholder_user", fail)
     assert claim(c, token, p, "r").status_code == 500
 
@@ -601,26 +608,46 @@ def test_claim_in_a_two_member_trip_keeps_the_settled_day_and_its_amounts(
     drop_schema()
 
 
-def test_claim_does_not_hand_other_members_someone_else_to_pay(ledger):
+@pytest.mark.parametrize(
+    "placeholder_id,claimer", [("B-early", "zz"), ("x-late", "0-x")]
+)
+def test_claim_does_not_hand_other_members_someone_else_to_pay(
+    ledger, monkeypatch, placeholder_id, claimer
+):
     """Equal debts are paired in id order; a new id must not re-pair them."""
     c, base = ledger
     join(base, "c")
+    # The placeholder sorts on one side of "c" and its claimer on the other.
+    monkeypatch.setattr(
+        "app.api.v1.placeholders.secrets.token_urlsafe", lambda _: placeholder_id
+    )
     p = add(c, base).json()["data"]["id"]
+    assert p == placeholder_id
     spend(c, base, {p: "100"}, payer="a")
     spend(c, base, {"c": "100"}, payer="b")
-    # An id on the other side of "c" than the placeholder's own.
-    claimer = "zz" if p < "c" else "0-x"
+    who = lambda m: claimer if m == p else m  # noqa: E731
+
+    def proposed():
+        return sorted(
+            (
+                who(t["from_participant_id"]),
+                who(t["to_participant_id"]),
+                t["amount"],
+                t["status"],
+            )
+            for t in view(c, base)[1][D1]["transfers"]
+        )
+
     before = ledger_people(c, base, "a", {p: claimer})
+    shown = proposed()
+    assert len(shown) == 2
 
     assert claim(c, invite(c, base), p, claimer).status_code == 200
 
     after = ledger_people(c, base, "a")
     # What people are asked to pay, and can act on, is unchanged.
     assert after["open"] == before["open"]
-    assert sorted(
-        (t["from_participant_id"], t["to_participant_id"], t["amount"], t["status"])
-        for t in view(c, base)[1][D1]["transfers"]
-    ) == [("c", "b", "100.00", "pending"), (claimer, "a", "100.00", "pending")]
+    assert proposed() == shown
     # A day's own `pending` list is paired afresh in id order on every read,
     # so with equal amounts it may pair differently; nets and balances do not.
     for day in (before, after):
@@ -740,3 +767,41 @@ def test_history_confirmed_for_a_placeholder_payer_says_who_stood_in(tmp_path):
         assert payment["on_behalf"] == {"by": "m", "placeholder": "payer"}
         assert payment["created_by"] == "m"
     drop_schema()
+
+
+def test_claim_needs_a_link_that_has_not_expired(ledger):
+    from datetime import timedelta
+
+    from app.api.v1.trip_invites import _hash, _now
+    from app.db.models import TripInvite
+
+    c, base, p = placeholder_trip(ledger)
+    token = invite(c, base)
+    with SessionLocal() as session:
+        row = session.scalar(
+            select(TripInvite).where(TripInvite.token_hash == _hash(token))
+        )
+        row.expires_at = _now() - timedelta(seconds=1)
+        session.commit()
+
+    assert claim(c, token, p, "r").status_code == 410
+    with SessionLocal() as session:
+        row = session.scalar(
+            select(TripInvite).where(TripInvite.token_hash == _hash(token))
+        )
+        row.expires_at = _now() + timedelta(days=1)
+        row.used_at = _now()
+        session.commit()
+    assert claim(c, token, p, "r").status_code == 410
+    assert [m["is_placeholder"] for m in members(c, base)] == [False, False, True]
+
+
+def test_two_members_of_a_trip_cannot_show_the_same_name(ledger):
+    c, base, _ = placeholder_trip(ledger)
+
+    again = add(c, base, "小王")
+
+    assert again.status_code == 409
+    assert again.json()["error"]["code"] == "MEMBER_NAME_TAKEN"
+    assert len(members(c, base)) == 3
+    assert add(c, base, "小王二").status_code == 201

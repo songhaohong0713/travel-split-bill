@@ -184,8 +184,8 @@ def test_existing_members_are_real_and_placeholders_count_toward_six(call):
     ]
     assert add(call, "q", by="stranger") == {"not_found": True}
     for n in "abcd":
-        add(call, n)
-    assert add(call, "seventh") == {"full": True}
+        add(call, n, name="成员" + n)
+    assert add(call, "seventh", name="第七人") == {"full": True}
     assert rows(call, "SELECT count(*) FROM trip_members") == ["6"]
     # A full trip with a placeholder still issues a link.
     created = call(
@@ -356,10 +356,97 @@ def test_claim_in_a_trip_without_a_ledger_row_creates_one_only_when_asked(call):
 
     assert run("r", "p", None)["member_count"] == 2
     assert rows(call, "SELECT count(*) FROM trip_ledgers") == ["0"]
-    add(call, "q")
+    add(call, "q", name="小李")
     assert (
         run("s", "q", {"payments": [], "plans": [{"id": "fixed"}]})["member_count"] == 3
     )
     assert rows(
         call, "SELECT revision, state_json->'plans'->0->>'id' FROM trip_ledgers"
     ) == ["1|fixed"]
+
+
+def test_names_are_unique_and_a_full_trip_without_placeholders_issues_no_link(call):
+    add(call, "p")
+    assert add(call, "q", name="小王") == {"name_taken": True}
+    assert rows(call, "SELECT count(*) FROM users WHERE id='q'") == ["0"]
+    call.run(
+        "INSERT INTO users(id) VALUES ('u1'),('u2'),('u3'),('u4');"
+        "INSERT INTO trip_members(id, trip_id, user_id) VALUES ('1','t','u1'),"
+        "('2','t','u2'),('3','t','u3'),('4','t','u4')"
+    )
+    link = "tsb_create_trip_invite('{0}', 't', 'm', 'h{0}', (now() + interval '1 day')::timestamp)"
+    assert call(link.format("with"))["id"] == "with"
+    call.run("UPDATE trip_members SET is_placeholder=false WHERE user_id='p'")
+    assert call(link.format("without")) == {"full": True}
+
+
+def test_claim_check_refuses_expired_and_formerly_used_links(call):
+    add(call, "p")
+    call.run("UPDATE trip_invites SET expires_at = now() - interval '1 second'")
+    assert call("tsb_claim_check('hash', 'r', 'p')") == {"expired": True}
+    call.run(
+        "UPDATE trip_invites SET expires_at = now() + interval '1 day', used_at = now()"
+    )
+    assert call("tsb_claim_check('hash', 'r', 'p')") == {"expired": True}
+    call.run("UPDATE trip_invites SET used_at = NULL")
+    assert call("tsb_claim_check('hash', 'r', 'p')")["trip_id"] == "t"
+
+
+def test_claim_without_the_state_of_a_trip_that_has_settlements_is_refused(call):
+    settled_pair_trip(call)
+    old = snapshot(call)
+    rewrite = claim(old, "p", "r")
+    before = rows(call, "SELECT user_id FROM trip_members ORDER BY 1")
+
+    failed = call(
+        "tsb_claim_placeholder_member('hash', 'r', 'p', "
+        f"{literal(old)}, {literal(rewrite['expenses'])}, NULL, {literal(rewrite['payments'])})",
+        check=False,
+    )
+
+    assert "TSB_CLAIM_STATE_MISSING" in failed.stderr
+    assert rows(call, "SELECT user_id FROM trip_members ORDER BY 1") == before
+    assert snapshot(call) == old
+
+
+def test_claim_does_not_wait_for_an_expense_that_is_being_saved(call):
+    """An expense save holds its row and then wants the trip; a claim must not deadlock with it."""
+    import subprocess
+    import time
+
+    from postgres_scratch import SERVER
+
+    settled_pair_trip(call)
+    database = call.run("SELECT current_database()").stdout.strip()
+    old = snapshot(call)
+    rewrite = claim(old, "p", "r")
+    saving = subprocess.Popen(
+        [
+            "psql",
+            f"{SERVER}/{database}",
+            "-Atqc",
+            "BEGIN; SELECT id FROM expenses WHERE id='e' FOR UPDATE; SELECT pg_sleep(3); COMMIT;",
+        ],
+        stdout=subprocess.DEVNULL,
+    )
+    try:
+        time.sleep(1)
+        started = time.monotonic()
+        result = call(
+            "tsb_claim_placeholder_member('hash', 'r', 'p', "
+            + ", ".join(
+                literal(v)
+                for v in (
+                    old,
+                    rewrite["expenses"],
+                    rewrite["state"],
+                    rewrite["payments"],
+                )
+            )
+            + ")"
+        )
+        assert result == {"conflict": True}
+        assert time.monotonic() - started < 1.5
+    finally:
+        saving.wait()
+    assert do_claim(call, "r")["member_count"] == 2

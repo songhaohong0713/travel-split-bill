@@ -527,8 +527,6 @@ async def mark_payment(
     payment = settle(
         old, p, group, body, user_id, state, mark=mark, placeholder=placeholder
     )
-    if placeholder and mark is None:
-        supersede_marks(state, p, group, user_id)
     await persist(trip_id, request, session, user_id, old, state)
     return {"data": payment}
 

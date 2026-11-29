@@ -191,3 +191,97 @@ def test_payer_marking_payment_to_a_placeholder_commits_a_settlement(cloud):
     assert paid.json()["data"]["on_behalf"] == {"by": "a", "placeholder": "recipient"}
     committed = sent(provider, "tsb_commit_ledger")[0]["p_state"]
     assert len(committed["payments"]) == 1 and not committed.get("payer_marks")
+
+
+def test_claim_sends_the_rewritten_state_and_settlements_together(cloud):
+    client, provider = cloud
+    old = deepcopy(provider.state)
+    old["revision"] = 3
+    old["state"] = {
+        "payments": [
+            {
+                "id": "paid",
+                "format_version": 2,
+                "currency": "CNY",
+                "amount": "50.00",
+                "from_participant_id": "p",
+                "to_participant_id": "a",
+                "allocations": [{"date": "2026-10-07", "amount": "50.00"}],
+                "payer_allocations": [{"date": "2026-10-07", "amount": "-50.00"}],
+                "freeze_basis": [],
+            }
+        ]
+    }
+    provider.answers["tsb_claim_snapshot"] = {"snapshot": old}
+    provider.answers["tsb_claim_placeholder_member"] = {"id": "t", "member_count": 3}
+
+    claimed = client.post(
+        "/v1/trip-invites/token/claim", headers=auth("r"), json={"placeholder_id": "p"}
+    )
+
+    assert claimed.status_code == 200, claimed.text
+    payload = sent(provider, "tsb_claim_placeholder_member")[0]
+    assert payload["p_state"] is not None
+    assert "p" not in [
+        payload["p_state"]["payments"][0]["from_participant_id"],
+        payload["p_state"]["payments"][0]["to_participant_id"],
+    ]
+    assert [(x["id"], x["from_id"], x["to_id"]) for x in payload["p_payments"]] == [
+        ("paid", "r", "a")
+    ]
+    assert payload["p_payments"][0]["payload"] == payload["p_state"]["payments"][0]
+
+
+def test_member_list_reports_placeholders_and_name_refusal_is_mapped(cloud):
+    client, provider = cloud
+
+    async def rows(method, path, *, params=None, payload=None):
+        if path == "/trip_members":
+            return [
+                {"user_id": "a", "nickname": None},
+                {"user_id": "p", "nickname": "小王", "is_placeholder": True},
+            ]
+        return []
+
+    provider.request = rows
+    provider.answers["tsb_list_member_trips"] = [{"id": "t", "is_owner": True}]
+
+    listed = client.get("/v1/trips/t/members", headers=auth()).json()["data"]
+
+    assert [(m["id"], m["is_placeholder"]) for m in listed] == [
+        ("a", False),
+        ("p", True),
+    ]
+    provider.answers["tsb_add_placeholder_member"] = {"name_taken": True}
+    refused = client.post(
+        "/v1/trips/t/placeholders", headers=auth(), json={"nickname": "小王"}
+    )
+    assert refused.json()["error"]["code"] == "MEMBER_NAME_TAKEN"
+
+
+def test_preview_hides_placeholders_from_members_and_delete_checks_the_flag_first(
+    cloud,
+):
+    client, provider = cloud
+    original = provider.request
+
+    async def as_member(method, path, *, params=None, payload=None):
+        if path == "/trip_members" and "user_id" in (params or {}):
+            provider.calls.append((path, params))
+            return [{"user_id": "a"}]
+        return await original(method, path, params=params, payload=payload)
+
+    provider.request = as_member
+
+    preview = client.get("/v1/trip-invites/token", headers=auth()).json()["data"]
+
+    assert (preview["already_member"], preview["placeholders"]) == (True, [])
+    assert not [
+        1
+        for path, params in provider.calls
+        if path == "/trip_members" and (params or {}).get("is_placeholder")
+    ]
+    # A real member's id is not a placeholder: 404, and nothing is sent.
+    refused = client.delete("/v1/trips/t/placeholders/b", headers=auth())
+    assert refused.status_code == 404
+    assert sent(provider, "tsb_delete_placeholder_member") == []
