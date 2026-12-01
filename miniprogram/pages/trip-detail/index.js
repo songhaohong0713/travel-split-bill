@@ -4,8 +4,9 @@ const money=require('../../services/money')
 const offline=require('../../services/offline-trips')
 const timezoneOptions=Array.from({length:105},(_,i)=>{const offset=720-i*15,minutes=Math.abs(offset);return {offset,label:'UTC'+(offset<=0?'+':'-')+String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}})
 const {memberLabelMap}=require('../../services/member-labels')
+const MAX_MEMBERS=6
 Page({
-  data:{dayCount:0,hasSummary:false,tripId:'',name:'',currency:'CNY',subtitle:'',days:[],summary:[],pendingDays:0,isOwner:false,memberCount:1,loading:true,error:'',inviteOpen:false,invitePath:'',inviting:false,inviteError:'',dateOpen:false,startDate:'',endDate:''},
+  data:{dayCount:0,hasSummary:false,tripId:'',name:'',currency:'CNY',subtitle:'',days:[],summary:[],pendingDays:0,isOwner:false,memberCount:1,loading:true,error:'',inviteOpen:false,invitePath:'',inviting:false,inviteError:'',dateOpen:false,startDate:'',endDate:'',cadence:'daily',savedCadence:'daily',placeholderName:'',memberError:'',canAddMember:false,addingMember:false},
   async onLoad(q){
     this.setData({tripId:q.tripId,name:decodeURIComponent(q.name || ''),currency:q.currency || 'CNY'})
     await this.reload()
@@ -20,17 +21,19 @@ Page({
       const trip=trips.find(t=>t.id===this.data.tripId)
       if(!trip)throw {message:'旅行不存在或你尚未加入'}
       for(const record of records)record.ledger_summary=(ledger.expense_summaries || []).find(x=>x.id===record.id)
-      this.setData({timezoneOffset:trip.timezone_offset_minutes,timezoneNeedsSetup:trip.timezone_offset_minutes==null,timezoneLabels:timezoneOptions.map(t=>t.label),timezoneLabel:(timezoneOptions.find(t=>t.offset===trip.timezone_offset_minutes)||{label:'待创建者补设'}).label,memberRows:members.map(m=>({...m,label:m.is_current?'我':m.nickname || '同行人'})),nickname:(members.find(m=>m.is_current) || {}).nickname || '',draftName:trip.name});const labels=memberLabelMap(members)
+      this.setData({timezoneOffset:trip.timezone_offset_minutes,timezoneNeedsSetup:trip.timezone_offset_minutes==null,timezoneLabels:timezoneOptions.map(t=>t.label),timezoneLabel:(timezoneOptions.find(t=>t.offset===trip.timezone_offset_minutes)||{label:'待创建者补设'}).label,memberRows:members.map(m=>({...m,label:m.is_current?'我':m.nickname || '同行人',role:m.is_placeholder?'占位成员':m.is_owner?'创建者':'成员',removable:!!m.is_placeholder})),canAddMember:members.length<MAX_MEMBERS && !offline.isLocalTrip(this.data.tripId),cadence:trip.settlement_cadence || 'daily',savedCadence:trip.settlement_cadence || 'daily',nickname:(members.find(m=>m.is_current) || {}).nickname || '',draftName:trip.name});const labels=memberLabelMap(members)
       const current=(members.find(m=>m.is_current) || {}).id
       const describe=p=>p.to_participant_id===current ? (labels[p.from_participant_id] || '同行人')+'待付你' : '你待付'+(labels[p.to_participant_id] || '同行人')
-      const summary=(ledger.summary || []).filter(p=>!p.offset_only).map(p=>({...p,amountText:money.formatMoney(p.currency,p.amount),direction:describe(p)}))
+      // With three or more members some transfers are between others.
+      const mine=p=>p.to_participant_id===current || p.from_participant_id===current
+      const summary=(ledger.summary || []).filter(p=>!p.offset_only && mine(p)).map(p=>({...p,amountText:money.formatMoney(p.currency,p.amount),direction:describe(p)}))
       offline.cacheLedger(this.data.tripId,ledger)
       const totals=ui.expenseTotals(records,trip.default_currency,labels)
       const days=ledger.days.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(day=>{
         const list=records.filter(r=>r.occurred_at===day.date)
-        const pending=(day.pending || []).filter(p=>Number(p.amount)>0)
+        const open=(day.pending || []).filter(p=>Number(p.amount)>0),pending=open.filter(mine)
         const paid=ledger.payments.filter(p=>!p.revoked_at && p.allocations.some(a=>a.date===day.date))
-        return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel:{recording:'记录中',pending:pending.some(p=>p.to_participant_id===current)?'待收款':'待付款',settled:'已结清',invalid:'需补全'}[day.status],balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
+        return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel:{recording:'记录中',pending:!pending.length?'待结清':pending.some(p=>p.to_participant_id===current)?'待收款':'待付款',settled:'已结清',invalid:'需补全'}[day.status],balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
       })
       const card=ui.tripCard(trip,{day_count:days.length})
       this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError:ledger.compatibilityError || ledger.summary_error || '',heroState:ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled',pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete})
@@ -42,7 +45,7 @@ Page({
   settleTrip(){wx.navigateTo({url:`/pages/day-bill/index?tripId=${encodeURIComponent(this.data.tripId)}&name=${encodeURIComponent(this.data.name)}&dates=${encodeURIComponent(this.data.days.filter(d=>d.status==='pending').map(d=>d.date).join(','))}`})},
   // Stage 6 still owns this screen: the owner can open an invite only while one person is on the trip.
   async prepareInvite(){
-    if(!this.data.isOwner || this.data.memberCount>=2 || this.data.inviting)return
+    if(!this.data.isOwner || this.data.memberCount>=MAX_MEMBERS || this.data.inviting)return
     if(offline.isLocalTrip(this.data.tripId)){this.setData({inviteOpen:true,inviteError:'旅行已保存在本机，联网同步后即可邀请同行人。'});return}
     this.setData({inviteOpen:true,inviting:true,inviteError:'',invitePath:''})
     try{const invite=await api.createTripInvite(this.data.tripId);this.setData({invitePath:`/pages/trip-invite/index?token=${encodeURIComponent(invite.token)}`})}
@@ -61,14 +64,43 @@ Page({
     this.setData({managing:true});try{await api.setTripTimezone(this.data.tripId,selected.offset);await this.reload()}catch(e){this.setData({error:e.message||'时区保存失败'})}finally{this.setData({managing:false})}
   },
   onNickname(e){this.setData({nickname:e.detail.value})},
+  // Only the creator switches cadence; it takes effect when settings are saved.
+  chooseCadence(e){if(!this.data.isOwner || this.data.managing)return;this.setData({cadence:e.currentTarget.dataset.cadence,error:''})},
+  onPlaceholderName(e){this.setData({placeholderName:e.detail.value,memberError:''})},
+  // Any member adds someone who does not use the app, by name.
+  async addPlaceholder(){
+    if(this.data.addingMember || !this.data.canAddMember)return
+    const name=String(this.data.placeholderName || '').trim()
+    if(!name)return this.setData({memberError:'请填写成员的名字'})
+    this.setData({addingMember:true,memberError:''})
+    try{await api.addPlaceholder(this.data.tripId,name);this.setData({placeholderName:''});if(wx.showToast)wx.showToast({title:'已添加 '+name,icon:'none'});await this.reload()}
+    catch(e){this.setData({memberError:e.message || '添加失败，请重试'})}
+    finally{this.setData({addingMember:false})}
+  },
+  async removePlaceholder(e){
+    const member=(this.data.memberRows || []).find(m=>m.id===e.currentTarget.dataset.id)
+    if(!member || !member.removable || this.data.addingMember)return
+    if(!await ui.confirm(`删除后 ${member.label} 不再出现在这段旅行里。已有消费或结清记录的成员不能删除。`,'删除占位成员'))return
+    this.setData({addingMember:true,memberError:''})
+    try{await api.deletePlaceholder(this.data.tripId,member.id);await this.reload()}
+    catch(e){this.setData({memberError:e.message || '删除失败，请重试'})}
+    finally{this.setData({addingMember:false})}
+  },
   async saveManage(){
     if(this.data.managing)return
+    if(this.data.isOwner && this.data.cadence==='trip' && !this.data.endDate)return this.setData({error:'整趟结需要先设置旅行结束日期'})
     this.setData({managing:true,error:''})
     try{
       if(this.data.nickname.trim())await api.updateTripNickname(this.data.tripId,this.data.nickname.trim())
       if(this.data.isOwner){
         if(this.data.draftName.trim()!==this.data.name)await api.updateTripName(this.data.tripId,this.data.draftName.trim())
-        await api.updateTripDates(this.data.tripId,{start_date:this.data.startDate || null,end_date:this.data.endDate || null})
+        // Whole-trip settlement needs an end date: save the date first when
+        // switching to it, and switch back to daily before a date is cleared.
+        const cadence=this.data.cadence,changed=cadence!==this.data.savedCadence
+        const dates=()=>api.updateTripDates(this.data.tripId,{start_date:this.data.startDate || null,end_date:this.data.endDate || null})
+        if(changed && cadence==='daily'){await api.setSettlementCadence(this.data.tripId,cadence);this.setData({savedCadence:cadence})}
+        await dates()
+        if(changed && cadence==='trip'){await api.setSettlementCadence(this.data.tripId,cadence);this.setData({savedCadence:cadence})}
       }
       this.setData({manageOpen:false});if(wx.showToast)wx.showToast({title:'已保存设置',icon:'success'});await this.reload()
     }catch(e){this.setData({error:e.message || '设置保存失败'})}finally{this.setData({managing:false})}

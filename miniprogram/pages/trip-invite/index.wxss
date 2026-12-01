@@ -1,2 +1,4 @@
 @import "../../styles/round2.wxss";
 .inviter{margin:24rpx 0}.validity{margin-top:32rpx;font-size:24rpx}.joined{margin-top:24rpx;padding:24rpx;background:var(--brand-green-subtle);color:var(--brand-green);border-radius:var(--radius-input);font-size:28rpx}
+
+.claim-copy{margin:12rpx 0 20rpx}.claim-option{border:2rpx solid var(--border-divider);border-radius:20rpx;padding:24rpx;margin-top:16rpx}.claim-option.on{border-color:var(--brand-green);background:var(--brand-green-subtle)}

@@ -83,15 +83,19 @@ async function createTrip(){
     if(this.data.creating)return
     const name=this.data.name.trim();if(this.lastCreateName!==name || this.lastCreateCurrency!==this.data.currency){this.createdTrip=null;this.createRequestId=null;this.lastCreateName=name;this.lastCreateCurrency=this.data.currency}
     if(!name)return this.setData({error:'请输入旅行名称'})
+    // A whole-trip settlement waits for the end date, so it is sent with the trip.
+    const wholeTrip=this.data.cadence==='trip'
+    if(wholeTrip && !this.data.endDate)return this.setData({error:'整趟结需要先选好出行日期（含结束日期）'})
+    const extra=wholeTrip?{settlement_cadence:'trip',start_date:this.data.startDate || null,end_date:this.data.endDate}:undefined
     this.setData({creating:true,error:''})
     try{
       // Creation is also available offline.
       let trips
       try { trips=await api.listTrips() } catch(e) { trips=require('./offline-trips').listCachedTrips() }
       if(trips.some(t=>t.name.trim()===name) && !await ui.confirm('已有同名旅行，仍要创建吗？','同名旅行'))return
-      const trip=this.createdTrip || await api.createTrip(name,this.data.currency,this.createRequestId || (this.createRequestId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)})))
+      const trip=this.createdTrip || await api.createTrip(name,this.data.currency,this.createRequestId || (this.createRequestId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)})),...(extra?[extra]:[]))
       let dateFailed=false
-      if(this.data.startDate || this.data.endDate){
+      if(!extra && (this.data.startDate || this.data.endDate)){
         try{await api.updateTripDates(trip.id,{start_date:this.data.startDate || null,end_date:this.data.endDate || null})}
         catch(e){dateFailed=true}
       }

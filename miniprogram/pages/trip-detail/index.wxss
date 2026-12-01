@@ -4,3 +4,5 @@
 .menu{background:var(--brand-green-subtle);color:var(--brand-green);border-radius:40rpx;font-size:26rpx;padding:16rpx 28rpx}.hero{background:var(--brand-green);color:var(--bg-surface)}.hero .muted{color:var(--brand-green-border)}.hero-value{display:block;font-size:72rpx;font-weight:700;margin:20rpx 0}.hero .secondary{background:var(--bg-surface);color:var(--brand-green);margin-top:28rpx}.list-heading>.muted{max-width:65%;text-align:right;font-size:23rpx}
 
 .delete-trip{margin-top:48rpx;border-top:1rpx solid var(--border-divider);padding-top:24rpx}
+
+.cadence{gap:16rpx;align-items:stretch}.cadence-option{flex:1;border:2rpx solid var(--border-divider);border-radius:20rpx;padding:20rpx 24rpx}.cadence-option.on{border-color:var(--brand-green);background:var(--brand-green-subtle)}.cadence-option.locked{opacity:.7}.cadence-name{font-weight:700;margin-bottom:6rpx}.cadence-option .muted{font-size:22rpx}.member-row{padding:12rpx 0}.member-remove{margin-left:20rpx}.add-member{gap:16rpx;margin:16rpx 0 12rpx}.add-member-input{flex:1}.add-member-button{margin:0;border:0}

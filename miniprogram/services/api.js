@@ -65,16 +65,16 @@ function request(path, options = {}) {
 
 function login() { return ensureAuthenticated(true) }
 
-async function createTrip(name, defaultCurrency, clientId) {
+async function createTrip(name, defaultCurrency, clientId, extra = {}) {
   const id=clientId || uuid4()
   try {
     const capabilities=await request('/v1/capabilities')
     if(!capabilities || capabilities.client_trip_id!==true)throw {statusCode:409,message:'服务尚未升级，暂不能创建旅行，请稍后重试'}
-    return await request('/v1/trips',{method:'POST',data:{client_id:id,name,default_currency:defaultCurrency,timezone_offset_minutes:new Date().getTimezoneOffset()}})
+    return await request('/v1/trips',{method:'POST',data:{client_id:id,name,default_currency:defaultCurrency,timezone_offset_minutes:new Date().getTimezoneOffset(),...extra}})
   }
   catch(error) {
     if(error.statusCode && error.statusCode<500)throw error
-    return require('./offline-trips').enqueueTrip(name,defaultCurrency,{},id)
+    return require('./offline-trips').enqueueTrip(name,defaultCurrency,extra,id)
   }
 }
 function getExchangeRate(date, fromCurrency, toCurrency) { return request(`/v1/exchange-rates?date=${encodeURIComponent(date)}&from_currency=${encodeURIComponent(fromCurrency)}&to_currency=${encodeURIComponent(toCurrency)}`) }
@@ -196,3 +196,9 @@ module.exports.updateTripNickname=updateTripNickname
 
 function setTripTimezone(tripId,offset){return request(`/v1/trips/${tripId}/timezone`,{method:"PATCH",data:{timezone_offset_minutes:offset}})}
 module.exports.setTripTimezone=setTripTimezone
+// Placeholder members and settlement cadence (stage 6b).
+function addPlaceholder(tripId,nickname){return request(`/v1/trips/${tripId}/placeholders`,{method:"POST",data:{nickname}})}
+function deletePlaceholder(tripId,placeholderId){return request(`/v1/trips/${tripId}/placeholders/${encodeURIComponent(placeholderId)}`,{method:"DELETE"})}
+function claimPlaceholder(token,placeholderId){return request(`/v1/trip-invites/${encodeURIComponent(token)}/claim`,{method:"POST",data:{placeholder_id:placeholderId}})}
+function setSettlementCadence(tripId,cadence){return request(`/v1/trips/${tripId}/settlement-cadence`,{method:"PATCH",data:{settlement_cadence:cadence}})}
+Object.assign(module.exports,{addPlaceholder,deletePlaceholder,claimPlaceholder,setSettlementCadence})
