@@ -5,7 +5,7 @@ function labelFor(member) {
 }
 
 function memberChoices(members) {
-  return (members || []).map((member) => ({ id: String(member.id), label: labelFor(member) }))
+  return (members || []).map((member) => ({ id: String(member.id), label: labelFor(member), placeholder: !!member.is_placeholder }))
 }
 
 function memberLabelMap(members) {
