@@ -178,7 +178,7 @@ def _deductions(members, payment):
             yield allocation["date"], member, value
 
 
-def _transfer_dates(transfer):
+def transfer_dates(transfer):
     return sorted(
         {
             a["date"]
@@ -817,7 +817,7 @@ def mark_matches(mark, transfer):
     return (
         same_pair(transfer, mark)
         and transfer["amount"] == mark["amount"]
-        and _transfer_dates(transfer) == sorted(mark["dates"])
+        and transfer_dates(transfer) == sorted(mark["dates"])
     )
 
 
@@ -847,7 +847,7 @@ def annotate_transfers(snapshot, ledger):
     ]
     marked = [m for m in ledger["payer_marks"] if not m["stale"]]
     rows += [
-        {"status": "marked", "mark_id": m["id"]} | _transfer_row(m, _transfer_dates(m))
+        {"status": "marked", "mark_id": m["id"]} | _transfer_row(m, transfer_dates(m))
         for m in marked
     ]
     try:
@@ -855,7 +855,7 @@ def annotate_transfers(snapshot, ledger):
     except ValueError:
         open_transfers = []
     for transfer in open_transfers:
-        dates = _transfer_dates(transfer)
+        dates = transfer_dates(transfer)
         if not any(mark_matches(m, transfer) for m in marked):
             rows.append({"status": "pending"} | _transfer_row(transfer, dates))
     for day in ledger["days"]:

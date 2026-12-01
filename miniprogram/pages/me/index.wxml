@@ -1,0 +1,16 @@
+<view class="screen tab-screen">
+ <view class="heading"><text class="title">我的</text></view>
+ <view class="card">
+  <text class="muted block">昵称</text>
+  <view wx:if="{{!editing}}" class="row nickname-row" bindtap="edit"><text class="nickname">{{nickname || '还没有设置昵称'}}</text><text class="link">修改</text></view>
+  <block wx:else><input class="input nickname-input" value="{{draft}}" maxlength="40" focus placeholder="同行人会看到这个名字" bindinput="onDraft"/><view class="row actions"><button class="secondary small" bindtap="cancel">取消</button><button class="primary small" loading="{{saving}}" disabled="{{saving}}" bindtap="save">保存</button></view></block>
+  <text class="muted small block">在某段旅行里单独设置的昵称优先显示。</text>
+  <text wx:if="{{error}}" class="error">{{error}}</text>
+ </view>
+ <text class="group-title block">已结清的旅行 · {{settled.length}}</text>
+ <view class="card">
+  <view wx:for="{{settled}}" wx:key="id" class="trip-row row" data-id="{{item.id}}" bindtap="openTrip"><view class="trip-avatar">{{item.avatar}}</view><view class="trip-copy"><text class="block">{{item.name}}</text><text class="muted small block">{{item.subtitle}}</text></view><text class="muted">{{item.statusNote || '已结清'}} ›</text></view>
+  <text wx:if="{{!loading && !settled.length}}" class="muted block">还没有结清的旅行</text>
+ </view>
+ <view class="card feedback-card"><button class="feedback" open-type="feedback">意见反馈</button></view>
+</view>

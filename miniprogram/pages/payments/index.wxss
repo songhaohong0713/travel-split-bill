@@ -1,0 +1,17 @@
+@import "../../styles/round2.wxss";
+.tab-screen{padding-bottom:calc(60rpx + env(safe-area-inset-bottom))}
+.small{font-size:24rpx}.note{margin:-12rpx 8rpx 20rpx}
+.totals{display:flex;gap:40rpx;align-items:stretch}.total{flex:1;min-width:0}.total-divider{width:1rpx;background:var(--border-divider)}
+.total-value{font-size:48rpx;font-weight:700;line-height:68rpx;margin:8rpx 0;word-break:break-all}.receivable{color:var(--brand-green)}.payable{color:var(--status-pending)}
+.group-title{font-size:26rpx;font-weight:500;color:var(--text-secondary);margin:8rpx 8rpx 20rpx}
+.card.compact{padding-top:8rpx;padding-bottom:8rpx}
+.pay-row+.pay-row{margin-top:32rpx;padding-top:32rpx;border-top:1rpx solid var(--bg-subtle)}
+.compact-row+.compact-row{margin-top:0;padding-top:0}.compact-row{padding:24rpx 0}
+.pay-top{display:flex;align-items:center;gap:24rpx}.pay-avatar{width:80rpx;height:80rpx;line-height:80rpx;border-radius:50%;color:#fff;text-align:center;font-weight:700;font-size:30rpx;flex-shrink:0}
+.pay-text{flex:1;min-width:0}.pay-title{font-size:30rpx;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pay-amount{font-size:36rpx;font-weight:700;flex-shrink:0}
+.marked{color:var(--brand-green);margin-top:20rpx}
+.pay-actions{display:flex;justify-content:flex-end;gap:16rpx;margin-top:24rpx}
+.pill{margin:0;min-width:0;height:72rpx;line-height:72rpx;padding:0 32rpx;border-radius:var(--radius-pill);font-size:28rpx;background:var(--bg-surface);color:var(--text-primary);border:1rpx solid var(--border-divider);flex-shrink:0}
+.compact .pill{height:60rpx;line-height:60rpx;padding:0 24rpx;font-size:26rpx}
+.pill.primary-pill{background:var(--text-primary);color:var(--bg-surface);border-color:var(--text-primary)}
+.skeleton{height:200rpx;background:var(--bg-subtle)}

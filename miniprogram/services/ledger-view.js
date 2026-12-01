@@ -20,8 +20,26 @@ function sortTrips(cards, sort='date', hideSettled=false) {
     return String(b[key] || b.created_at || '').localeCompare(String(a[key] || a.created_at || ''))
   })
 }
-function summaryGroups(groups) {
-  return groups.map(g=>({...g,receivableText:money().formatMoney(g.currency,g.receivable || '0'),payableText:money().formatMoney(g.currency,g.payable || '0')}))
+// The green card on the home page for the trip happening now (Figma 06).
+function featuredTrip(card, records=[], now=today()) {
+  const members=card.members || [], currentId=(members.find(m=>m.is_current) || {}).id
+  const faces=require('./multi-bill').people(members,currentId)
+  const avatars=Object.values(faces).sort((a,b)=>Number(b.current)-Number(a.current)).slice(0,4).map(p=>({id:p.id,initial:p.initial,color:p.current?'#FFFFFF':p.color,text:p.current?'#2F5D4E':'#FFFFFF'}))
+  const day=card.start_date?Math.floor((Date.parse(now)-Date.parse(card.start_date))/86400000)+1:0
+  const todays=records.filter(r=>r.occurred_at===now)
+  const sum=(direction)=>{const rows=(card.pending || []).filter(p=>p.direction===direction);const byCurrency={};for(const p of rows)(byCurrency[p.currency] ||= []).push(p.amount);return Object.entries(byCurrency).map(([c,v])=>money().formatMoney(c,money().sum(v,c))).join(' / ')}
+  const receivable=sum('receivable'), payable=sum('payable')
+  const waitsForEnd=card.settlement_cadence==='trip' && card.end_date && now<=card.end_date
+  return {
+    id:card.id,
+    name:card.name,
+    dayPill:day>0?'第 '+day+' 天':'进行中',
+    info:[card.start_date?card.start_date.slice(5).replace('-','/')+(card.end_date?'–'+card.end_date.slice(5).replace('-','/'):''):'',(card.member_count || members.length || 1)+' 人',card.settlement_cadence==='trip'?'整趟结':'每天结'].filter(Boolean).join(' · '),
+    avatars,
+    todayText:todays.length?todays.length+' 笔 · '+expenseTotals(todays,card.default_currency || 'CNY').original:'还没有记账',
+    balanceLabel:receivable?'你待收':payable?'你待付':'结清',
+    balanceText:receivable || payable || (waitsForEnd?card.end_date.slice(5).replace('-','/')+' 后可结清':card.state==='recording' || card.state==='empty'?'暂无待结清':'已结清'),
+  }
 }
 function tripUrl(trip, extra='') { return `/pages/trip-detail/index?tripId=${encodeURIComponent(trip.id)}&name=${encodeURIComponent(trip.name)}&currency=${trip.default_currency}&isOwner=${trip.is_owner ? '1':'0'}${extra}` }
 function confirm(content,title='请确认') { return new Promise(resolve=>wx.showModal({title,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)})) }
@@ -81,4 +99,4 @@ async function createTrip(){
     }catch(e){this.setData({error:e.message || '创建失败，请重试'})}
     finally{this.setData({creating:false})}
   }
-module.exports={scopePayment,greeting,expenseTotals,addAmounts,createTrip,sortTrips,summaryGroups,today,inProgress,symbol,dateTitle,tripCard,tripUrl,confirm,newExpense,originalTotals,dayPayment}
+module.exports={featuredTrip,scopePayment,greeting,expenseTotals,addAmounts,createTrip,sortTrips,today,inProgress,symbol,dateTitle,tripCard,tripUrl,confirm,newExpense,originalTotals,dayPayment}

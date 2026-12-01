@@ -1,0 +1,20 @@
+<view class="screen tab-screen">
+ <view class="heading"><text class="title">账款</text><text class="muted block">{{subtitle}}</text></view>
+ <view wx:if="{{loading}}" class="card skeleton"/>
+ <view wx:if="{{error}}"><text class="error">{{error}}</text></view>
+ <block wx:if="{{!loading && receivable}}">
+  <view class="card totals"><view class="total"><text class="muted block">待收</text><text class="total-value receivable block">{{receivable.text}}</text><text class="muted small block">{{receivable.note}}</text></view><view class="total-divider"/><view class="total"><text class="muted block">待付</text><text class="total-value payable block">{{payable.text}}</text><text class="muted small block">{{payable.note}}</text></view></view>
+  <text wx:if="{{incompleteNote}}" class="muted small block note">{{incompleteNote}}</text>
+  <view wx:if="{{empty}}" class="card empty"><text class="block">没有要收或要付的钱</text><text class="muted block">结清后的转账不会出现在这里</text></view>
+  <block wx:for="{{groups}}" wx:for-item="group" wx:key="key">
+   <text class="group-title block">{{group.title}}</text>
+   <view class="card {{group.compact ? 'compact' : ''}}">
+    <view wx:for="{{group.rows}}" wx:key="key" class="pay-row {{group.compact ? 'compact-row' : ''}}">
+     <view class="pay-top" data-key="{{item.key}}" bindtap="openTrip"><text class="pay-avatar" style="background:{{item.other.color}}">{{item.other.initial}}</text><view class="pay-text"><view class="row"><text class="pay-title">{{item.title}}<text wx:if="{{group.compact}}"> {{item.amountText}}</text></text><text wx:if="{{!group.compact}}" class="pay-amount {{group.key === 'pay' ? 'payable' : ''}}">{{item.amountText}}</text></view><text class="muted small block">{{item.place}}</text></view><block wx:if="{{group.compact}}"><block wx:for="{{item.actions}}" wx:for-item="action" wx:key="kind"><button wx:if="{{action.kind === 'remind'}}" class="pill" open-type="share" data-key="{{item.key}}" catchtap="noop">{{action.label}}</button><button wx:else class="pill" data-key="{{item.key}}" data-kind="{{action.kind}}" disabled="{{busy}}" catchtap="act">{{action.label}}</button></block></block></view>
+     <text wx:if="{{item.note}}" class="marked small block">{{item.note}}</text>
+     <view wx:if="{{!group.compact && item.actions.length}}" class="pay-actions"><button wx:for="{{item.actions}}" wx:for-item="action" wx:key="kind" class="pill {{action.primary ? 'primary-pill' : ''}}" data-key="{{item.key}}" data-kind="{{action.kind}}" disabled="{{busy}}" bindtap="act">{{action.label}}</button></view>
+    </view>
+   </view>
+  </block>
+ </block>
+</view>

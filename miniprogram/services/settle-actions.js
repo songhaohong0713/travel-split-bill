@@ -1,0 +1,29 @@
+// Acting on one transfer, shared by the day bill and the payments tab.
+// The proposal is always read again first: its token guards against a bill
+// that changed meanwhile, and the action goes to the same pair and amount.
+const multiBill = require('./multi-bill')
+
+async function perform({ api, tripId, view, kind, dates = null }) {
+  const withMark = kind === 'confirm' && view.markId
+  const p = await api.previewPayment(tripId, withMark ? view.markDates : dates)
+  const transfers = p.transfers || p.groups || []
+  const fresh = transfers.find((t) => view.offset
+    ? t.offset_only && t.to_participant_id === view.to.id
+    : multiBill.sameTransfer(t, { currency: view.currency, from_participant_id: view.from.id, to_participant_id: view.to.id }) && t.amount === view.amount)
+  if (!fresh) throw { message: '账单刚有变化，请刷新后再操作' }
+  const payload = { dates: p.dates, token: p.token, currency: view.currency }
+  if (view.offset) payload.offset_participant_id = view.to.id
+  else {
+    Object.assign(payload, { from_participant_id: view.from.id, to_participant_id: view.to.id })
+    if (withMark) payload.mark_id = view.markId
+    else if (fresh.plan_id) payload.plan_id = fresh.plan_id
+  }
+  return kind === 'paid' ? api.markPaid(tripId, payload) : api.markPayment(tripId, payload)
+}
+
+function ask(view, kind) {
+  const text = multiBill.confirmation(view, kind)
+  return new Promise((resolve) => wx.showModal({ title: text.title, content: text.content, confirmText: text.confirmText, success: (r) => resolve(r.confirm), fail: () => resolve(false) }))
+}
+
+module.exports = { perform, ask }
