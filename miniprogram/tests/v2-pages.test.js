@@ -10,10 +10,6 @@ test('v2 sorting preserves invite trips when settled trips hidden',()=>{
  const cards=[ui.tripCard({id:'a',name:'a',member_count:2},{day_count:1}),ui.tripCard({id:'b',name:'b',member_count:1},{})];
  assert.deepEqual(ui.sortTrips(cards,'date',true).map(x=>x.id),['b']);
 });
-test('v2 summaries never net receivable against payable',()=>{
- const [g]=ui.summaryGroups([{currency:'CNY',receivable:'320.00',payable:'80.00'}]);
- assert.equal(g.receivableText,'¥320.00');assert.equal(g.payableText,'¥80.00');
-});
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 function loadPage(name,api,wxOverrides={}){
  let page;const calls=[];
@@ -58,9 +54,9 @@ test('payer combined route decodes encoded dates before previewing',async()=>{
  const p=loadPage('day-bill',{getLedger:async()=>({members:['me','other'],days:dates.map(date=>({date,status:'pending',pending:[],groups:[]})),payments:[]}),listExpenses:async()=>[],listTripMembers:async()=>[{id:'me',is_current:true},{id:'other'}],previewPayment:async(t,d)=>{requested=d;if(!d.length)throw Error('请先手动结束当天记账');return {dates:d,groups:[{currency:'CNY',amount:'1793.75',from_participant_id:'me',to_participant_id:'other'}]}}});
  await p.onLoad({tripId:'t',dates:encodeURIComponent(dates.join(','))});assert.deepEqual(Array.from(requested),dates);assert.equal(p.data.error,'');assert.equal(p.data.canSettle,true);assert.match(p.data.paymentLabel,/我已付款/);
 });
-test('home keeps two directions visible and filtering never triggers empty creation',async()=>{
+test('home no longer carries the totals card and filtering never triggers empty creation',async()=>{
  const p=loadPage('trips',{listTrips:async()=>[{id:'t',name:'东京',member_count:2}],ledgerSummary:async()=>({trips:[{id:'t',day_count:1}],groups:[{currency:'CNY',receivable:'320',payable:'80'}]})});
- await p.loadTrips();assert.equal(p.data.summaryGroups[0].receivableText,'¥320.00');assert.equal(p.data.summaryGroups[0].payableText,'¥80.00');
+ await p.loadTrips();assert.equal(p.data.summaryGroups,undefined);
  p.applyPreferences('date',true);assert.equal(p.data.trips.length,0);assert.equal(p.data.emptyReady,false);
 });
 test('today cannot invoke payment; payer uses mark-paid and recipient confirms',async()=>{
@@ -124,7 +120,7 @@ test('revocation restores both home totals and the trip card balance',async()=>{
  let paid=true;const payment={id:'p',created_at:'2026-10-28T10:00:00Z',created_by:'me',currency:'CNY',amount:'30.00',from_participant_id:'friend',to_participant_id:'me',allocations:[{date:'2026-10-07',amount:'-30.00'}]},transfer={currency:'CNY',amount:'30.00',from_participant_id:'friend',to_participant_id:'me'};
  const api={listTrips:async()=>[{id:'t',name:'东京',member_count:2}],listTripMembers:async()=>[{id:'me',is_current:true},{id:'friend',nickname:'小周'}],listExpenses:async()=>[],getLedger:async()=>({members:['friend','me'],days:[{date:'2026-10-07',status:paid?'settled':'pending',groups:[],pending:paid?[]:[transfer]}],payments:[{...payment,...(!paid?{revoked_at:'now'}:{})}]}),revokePayment:async()=>{paid=false},ledgerSummary:async()=>({trips:[{id:'t',day_count:1,pending:paid?[]:[{...transfer,direction:'receivable'}]}],groups:[{currency:'CNY',receivable:paid?'0':'30',payable:'0'}]})};
  const day=loadPage('day-bill',api),home=loadPage('trips',api);await day.onLoad({tripId:'t',date:'2026-10-07'});await home.loadTrips();assert.equal(home.data.trips[0].state,'settled');
- await day.revoke({currentTarget:{dataset:{id:'p'}}});await home.loadTrips();assert.equal(day.data.day.status,'pending');assert.equal(home.data.trips[0].statusText,'¥30.00');assert.equal(home.data.summaryGroups[0].receivableText,'¥30.00');
+ await day.revoke({currentTarget:{dataset:{id:'p'}}});await home.loadTrips();assert.equal(day.data.day.status,'pending');assert.equal(home.data.trips[0].statusText,'¥30.00');
 });
 
  test('member refresh changes names while avatar colors follow stable identity',async()=>{
@@ -144,3 +140,19 @@ test('revocation restores both home totals and the trip card balance',async()=>{
  const p=loadPage('day-bill',{getLedger:async()=>({members:['friend','me'],days:[{date:'2026-10-06',status:'settled',groups:[],pending:[]},{date:'2026-10-07',status:'pending',groups:[],pending:[group]}],payments:[],payer_marks:[{...group,id:'mark',dates:['2026-10-07'],marked_by:'friend'}]}),listExpenses:async()=>[],listTripMembers:async()=>[{id:'me',is_current:true},{id:'friend'}],previewPayment:async()=>({dates:['2026-10-07'],groups:[group]})});
  await p.onLoad({tripId:'t',dates:'2026-10-06,2026-10-07'});assert.deepEqual(Array.from(p.data.scopeDates),['2026-10-07']);assert.equal(p.data.transfers[0].marked,true);assert.doesNotMatch(p.data.scopeMessage,/10月6日/);
  });
+
+test('the trip happening now becomes the green card and leaves the list',async()=>{
+ const today=ui.today(),start=new Date(Date.parse(today)-3*86400000).toISOString().slice(0,10),end=new Date(Date.parse(today)+1*86400000).toISOString().slice(0,10)
+ const members=[{id:'me',is_current:true},{id:'lin',nickname:'小林'},{id:'zhou',nickname:'阿周'},{id:'mia',nickname:'Mia',is_placeholder:true}]
+ const record=(id,day,amount)=>({id,occurred_at:day,payload:{expenses:[{payer_id:'me',settlement_currency:'CNY',items:[{item_id:'i',amount:{currency:'JPY',amount},allocation:{me:'1'}}]}]}})
+ const api={listTrips:async()=>[{id:'s',name:'札幌 4 人行',member_count:4,default_currency:'CNY',start_date:start,end_date:end,settlement_cadence:'daily'},{id:'k',name:'京都',member_count:3,start_date:'2026-09-20',end_date:'2026-09-23'}],listTripMembers:async()=>members,listExpenses:async()=>[record('a',today,'4800'),record('b',today,'7680'),record('c',start,'100')],
+  ledgerSummary:async()=>({trips:[{id:'s',day_count:2,has_recording:true,pending:[{currency:'CNY',amount:'486.00',direction:'receivable',from_participant_id:'lin',to_participant_id:'me'}]},{id:'k',day_count:3}],groups:[]})}
+ const p=loadPage('trips',api);await p.loadTrips()
+ assert.equal(p.data.featured.name,'札幌 4 人行')
+ assert.equal(p.data.featured.dayPill,'第 4 天')
+ assert.match(p.data.featured.info,/· 4 人 · 每天结$/)
+ assert.deepEqual([...p.data.featured.avatars.map(a=>a.initial)],['我','小','阿','M'])
+ assert.equal(p.data.featured.todayText,'2 笔 · 12,480 JPY')
+ assert.deepEqual([p.data.featured.balanceLabel,p.data.featured.balanceText],['你待收','¥486.00'])
+ assert.deepEqual([...p.data.trips.map(t=>t.id)],['k'])
+})

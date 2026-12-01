@@ -3,7 +3,7 @@ function page(name,api,wx={}){
  let definition
  const uiModule={exports:{}}
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services/ledger-view.js'),'utf8'),{module:uiModule,wx:{showModal(o){o.success({confirm:true})},...wx},Date,Promise,require(n){return n==='./api'?api:require('../services/'+n)},getApp(){return {globalData:{}}}})
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,`../pages/${name}/index.js`),'utf8'),{Page(d){definition=d},require(n){if(n.includes('ledger-view'))return uiModule.exports;if(n.includes('member-labels'))return require('../services/member-labels');if(n.includes('offline-trips'))return {listCachedTrips:()=>[],rememberTrips(){}};return api},wx:{showToast(){},...wx},Date,Promise})
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,`../pages/${name}/index.js`),'utf8'),{Page(d){definition=d},require(n){if(n.includes('ledger-view'))return uiModule.exports;if(n.includes('member-labels'))return require('../services/member-labels');if(n.includes('payments-view'))return require('../services/payments-view');if(n.includes('offline-trips'))return {listCachedTrips:()=>[],rememberTrips(){}};return api},wx:{showToast(){},...wx},Date,Promise})
  return {...definition,data:JSON.parse(JSON.stringify(definition.data)),setData(c){Object.assign(this.data,c)}}
 }
 test('home authenticated list opens detail, not expense; refresh removes deleted trips',async()=>{

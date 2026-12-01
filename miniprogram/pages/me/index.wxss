@@ -1,0 +1,9 @@
+@import "../../styles/round2.wxss";
+.tab-screen{padding-bottom:calc(60rpx + env(safe-area-inset-bottom))}
+.small{font-size:24rpx}.nickname-row{margin:12rpx 0 16rpx}.nickname{font-size:34rpx;font-weight:600}
+.nickname-input{margin:16rpx 0}.actions{justify-content:flex-end;margin-bottom:16rpx}.primary.small,.secondary.small{min-height:72rpx;line-height:72rpx;font-size:28rpx;padding:0 36rpx}
+.group-title{font-size:26rpx;font-weight:500;color:var(--text-secondary);margin:8rpx 8rpx 20rpx}
+.trip-row{padding:20rpx 0}.trip-row+.trip-row{border-top:1rpx solid var(--bg-subtle)}
+.trip-avatar{width:88rpx;height:88rpx;line-height:88rpx;border-radius:28rpx;background:var(--brand-green-subtle);color:var(--brand-green);text-align:center;font-weight:700;font-size:34rpx;flex-shrink:0}
+.trip-copy{flex:1;min-width:0}
+.feedback-card{padding:0}.feedback{margin:0;background:transparent;text-align:left;padding:36rpx 40rpx;font-size:30rpx;line-height:1.4}

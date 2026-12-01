@@ -1,9 +1,10 @@
 const api = require('../../services/api')
 const ui = require('../../services/ledger-view')
+const payments = require('../../services/payments-view')
 const offline = require('../../services/offline-trips')
 const sortNames={date:'出行日期',recent:'最近记账',pending:'待结清优先'}
 Page({
-  data:{tripCount:0,trips:[],allTrips:[],summaryGroups:[],loading:true,error:'',authFailed:false,hasLoaded:false,greeting:'',sort:'date',sortLabel:'出行日期',hideSettled:false,sortOpen:false,balanceReady:false,visibleCount:0,singleSummary:true,emptyReady:false,name:'',currency:'CNY',currencies:['CNY','JPY','USD','KRW'],startDate:'',endDate:'',creating:false,currencyOpen:false},
+  data:{featured:null,tripCount:0,trips:[],allTrips:[],loading:true,error:'',authFailed:false,hasLoaded:false,greeting:'',sort:'date',sortLabel:'出行日期',hideSettled:false,sortOpen:false,balanceReady:false,visibleCount:0,singleSummary:true,emptyReady:false,name:'',currency:'CNY',currencies:['CNY','JPY','USD','KRW'],startDate:'',endDate:'',creating:false,currencyOpen:false},
   onLoad(){
         const pref=wx.getStorageSync && wx.getStorageSync('trip-list-preferences') || {}
     this.setData({greeting:ui.greeting(),sort:pref.sort || 'date',sortLabel:sortNames[pref.sort] || '出行日期',hideSettled:!!pref.hideSettled})
@@ -11,7 +12,7 @@ Page({
     return this.retryLogin()
   },
   onShow(){this.setData({greeting:ui.greeting()});if(this.data.hasLoaded)return this.loadTrips()},
-  setCards(cards,changes={}){this.tripCards=cards;const balanceReady=cards.every(t=>t.state!=='unknown'),trips=ui.sortTrips(cards,balanceReady?this.data.sort:'date',balanceReady?this.data.hideSettled:false);this.setData({...changes,balanceReady,allTrips:cards,trips,visibleCount:trips.length,tripCount:cards.length})},
+  setCards(cards,changes={}){this.tripCards=cards;const balanceReady=cards.every(t=>t.state!=='unknown'),trips=ui.sortTrips(cards,balanceReady?this.data.sort:'date',balanceReady?this.data.hideSettled:false);this.setData({...changes,balanceReady,allTrips:cards,trips:trips.filter(t=>!this.data.featured || t.id!==this.data.featured.id),visibleCount:trips.length,tripCount:cards.length})},
   showCached(){
     if(this.data.tripCount)return
     const trips=offline.listCachedTrips()
@@ -32,13 +33,19 @@ Page({
       const summaryUnavailable=!!summary.compatibilityError || summary.trips.some(t=>t.incomplete);const details=Object.fromEntries(summary.trips.map(t=>[t.id,t]))
       const namedTrips=await Promise.all(trips.map(async trip=>{
         if(!api.listTripMembers)return trip
-        try{const members=await api.listTripMembers(trip.id);const companion=members.find(m=>!m.is_current);return {...trip,companion_name:companion && companion.nickname || '同行人'}}catch(e){return trip}
+        try{const members=await api.listTripMembers(trip.id);const companion=members.find(m=>!m.is_current);return {...trip,members,companion_name:companion && companion.nickname || '同行人'}}catch(e){return trip}
       }))
       if(requestId!==this.loadSequence)return
       const cards=namedTrips.map(t=>ui.tripCard(t,{...(details[t.id] || {}),_unverified:!!summary.compatibilityError || !details[t.id]})),balanceReady=cards.every(t=>t.state!=='unknown'),visible=ui.sortTrips(cards,balanceReady?this.data.sort:'date',balanceReady?this.data.hideSettled:false)
       offline.rememberTrips(namedTrips.map(t=>({...t,_summary:{...(details[t.id] || {}),_unverified:!!summary.compatibilityError || !details[t.id]}})))
-      this.tripCards=cards;this.setData({balanceReady,summaryUnavailable,compatibilityError:summary.compatibilityError || (summaryUnavailable?'部分账务尚需核对，汇总暂不可用':''),allTrips:cards,trips:visible,visibleCount:visible.length,singleSummary:summary.groups.length<=1,tripCount:cards.length,emptyReady:cards.length===0,summarySource:cards.filter(t=>(t.pending || []).some(p=>p.direction==='receivable')).map(t=>'「'+t.name+'」').join('、'),summaryGroups:ui.summaryGroups(summary.groups.length?summary.groups:[{currency:'CNY',receivable:'0',payable:'0'}]),settledCount:cards.filter(t=>t.state==='settled').length,loading:false,error:'',authFailed:false,cached:false})
-      if(typeof offline.cacheHomeSummary==='function')offline.cacheHomeSummary({summaryUnavailable:this.data.summaryUnavailable,compatibilityError:this.data.compatibilityError,summaryGroups:this.data.summaryGroups,singleSummary:this.data.singleSummary,summarySource:this.data.summarySource})
+      payments.showBadge(payments.actionCount(summary))
+      // The trip happening now gets the green card; the list holds the rest.
+      const live=cards.filter(t=>t.ongoing).sort((a,b)=>String(b.start_date).localeCompare(String(a.start_date)))[0]
+      const records=live && api.listExpenses?await api.listExpenses(live.id).catch(()=>[]):[]
+      if(requestId!==this.loadSequence)return
+      const featured=live?ui.featuredTrip(live,records):null
+      this.tripCards=cards;this.setData({featured,balanceReady,summaryUnavailable,compatibilityError:summary.compatibilityError || (summaryUnavailable?'部分账务尚需核对，汇总暂不可用':''),allTrips:cards,trips:visible.filter(t=>!featured || t.id!==featured.id),visibleCount:visible.length,tripCount:cards.length,emptyReady:cards.length===0,settledCount:cards.filter(t=>t.state==='settled').length,loading:false,error:'',authFailed:false,cached:false})
+      if(typeof offline.cacheHomeSummary==='function')offline.cacheHomeSummary({summaryUnavailable:this.data.summaryUnavailable,compatibilityError:this.data.compatibilityError})
     }catch(e){if(requestId!==this.loadSequence)return;this.showCached();this.setData({loading:false,emptyReady:false,error:'旅行记录暂时无法加载，请重试',authFailed:e.statusCode===401})}
   },
   openSort(){this.setData({sortOpen:true})},closeSort(){this.setData({sortOpen:false})},stop(){},
@@ -48,10 +55,11 @@ Page({
   resetSort(){this.applyPreferences('date',false);this.closeSort()},
   applyPreferences(sort,hideSettled){
     wx.setStorageSync('trip-list-preferences',{sort,hideSettled})
-    this.setData({sort,sortLabel:sortNames[sort],hideSettled,visibleCount:ui.sortTrips(this.tripCards || this.data.allTrips,sort,hideSettled).length,trips:ui.sortTrips(this.tripCards || this.data.allTrips,sort,hideSettled)})
+    this.setData({sort,sortLabel:sortNames[sort],hideSettled,visibleCount:ui.sortTrips(this.tripCards || this.data.allTrips,sort,hideSettled).length,trips:ui.sortTrips(this.tripCards || this.data.allTrips,sort,hideSettled).filter(t=>!this.data.featured || t.id!==this.data.featured.id)})
   },
   openTrip(e){const t=(this.tripCards || this.data.allTrips).find(t=>t.id===e.currentTarget.dataset.id);if(t)wx.navigateTo({url:ui.tripUrl(t)})},
   createTrip(){wx.navigateTo({url:'/pages/trip-create/index'})},
+  openFeatured(){if(this.data.featured)this.openTrip({currentTarget:{dataset:{id:this.data.featured.id}}})},
   quickExpense(){const trips=this.tripCards || this.data.allTrips;if(!trips.length)return this.createTrip();ui.newExpense(trips.find(t=>t.ongoing) || ui.sortTrips(trips,'recent')[0])},
   onName(e){this.setData({name:e.detail.value,validName:!!e.detail.value.trim()})},
   onDates(e){this.setData({startDate:e.detail.start,endDate:e.detail.end})},

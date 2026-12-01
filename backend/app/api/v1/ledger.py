@@ -23,6 +23,7 @@ from app.core.ledger import (
     drop_broken_plans,
     find_transfer,
     fix_plans,
+    mark_is_valid,
     mark_matches,
     member_settlement,
     payment_preview,
@@ -31,6 +32,7 @@ from app.core.ledger import (
     settlement_basis,
     settlement_scope,
     snapshot_token,
+    transfer_dates,
     trip_today,
 )
 from app.db.ledger_reads import member_snapshots, trip_snapshot
@@ -119,6 +121,13 @@ def trip_summary(trip_id, old, user_id):
     transfers = []
     if closed and all(day["status"] != "invalid" for day in closed):
         transfers = payment_preview(old, ledger=ledger)["transfers"]
+    # Marks that still stand, so the payments tab can tell "waiting for you to
+    # confirm" from "not paid yet".
+    marks = (
+        [m for m in ledger["payer_marks"] if mark_is_valid(old, m, ledger=ledger)]
+        if transfers
+        else []
+    )
     return {
         "id": trip_id,
         # Transfers between other members are not this user's money. An offset
@@ -126,6 +135,7 @@ def trip_summary(trip_id, old, user_id):
         "pending": [
             {
                 **transfer,
+                **transfer_state(transfer, marks),
                 "direction": "offset"
                 if transfer["from_participant_id"] is None
                 else "receivable"
@@ -149,6 +159,23 @@ def trip_summary(trip_id, old, user_id):
         ),
         "has_recording": any(d["status"] == "recording" for d in ledger["days"]),
         "history_status": ledger["history_status"],
+    }
+
+
+def transfer_state(transfer, marks):
+    """Whether the payer has marked this transfer paid, and the days it covers."""
+    mark = next((m for m in marks if mark_matches(m, transfer)), None)
+    return {
+        "status": "marked" if mark else "pending",
+        "mark": {
+            "id": mark["id"],
+            "marked_by": mark["marked_by"],
+            "marked_at": mark["marked_at"],
+            "dates": mark["dates"],
+        }
+        if mark
+        else None,
+        "dates": transfer_dates(transfer),
     }
 
 

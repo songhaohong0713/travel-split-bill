@@ -873,3 +873,21 @@ def test_settlement_taken_on_a_day_survives_a_new_currency_freezing_that_day(led
     # 30 + 10 between a and b; the 16 that c paid is not owed again.
     assert owed == {"a": 40.0, "b": -40.0}
     assert pairs(data["summary"]) == [("b", "a", "40.00")]
+
+
+def test_home_summary_says_whether_a_transfer_was_marked_and_which_days(ledger):
+    c, base, _, _ = three(ledger)
+    marked = mark(c, base, "b", "a").json()["data"]
+
+    home = c.get("/v1/trips/ledger-summary", headers=auth()).json()["data"]
+    rows = {t["from_participant_id"]: t for t in home["trips"][0]["pending"]}
+
+    assert rows["b"]["status"] == "marked"
+    assert rows["b"]["mark"]["id"] == marked["id"]
+    assert rows["b"]["mark"]["marked_by"] == "b"
+    assert rows["b"]["dates"] == [D1]
+    assert (rows["c"]["status"], rows["c"]["mark"]) == ("pending", None)
+    # A mark that went stale is no longer reported.
+    spend(c, base, {"a": "50", "b": "50"}, payer="c")
+    home = c.get("/v1/trips/ledger-summary", headers=auth()).json()["data"]
+    assert all(t["status"] == "pending" for t in home["trips"][0]["pending"])

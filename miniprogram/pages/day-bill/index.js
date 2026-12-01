@@ -4,6 +4,7 @@ const {memberLabelMap}=require('../../services/member-labels')
 const money=require('../../services/money')
 const offline=require('../../services/offline-trips')
 const multiBill=require('../../services/multi-bill')
+const settle=require('../../services/settle-actions')
 const orderedDates=dates=>Array.from(new Set(dates)).sort()
 function decodeQuery(value){try{return decodeURIComponent(String(value || ''))}catch(_){return String(value || '')}}
 function timeLabel(value){if(!value)return '';const d=new Date(value);const day=`${d.getMonth()+1}/${d.getDate()}`;const today=new Date();return `${d.toDateString()===today.toDateString()?'今天':day} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
@@ -89,21 +90,10 @@ this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on)}
   const kind=e.currentTarget.dataset.kind
   if(!view)return
   if(kind==='copy')return wx.setClipboardData({data:view.amount})
-  const ask=multiBill.confirmation(view,kind)
-  if(!await new Promise(resolve=>wx.showModal({title:ask.title,content:ask.content,confirmText:ask.confirmText,success:r=>resolve(r.confirm),fail:()=>resolve(false)})))return
+  if(!await settle.ask(view,kind))return
   this.setData({busy:true,error:''})
   try{
-   const withMark=kind==='confirm' && view.markId
-   // The proposal is always re-read: its token guards against a changed bill.
-   const dates=withMark?view.markDates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null
-   const p=await api.previewPayment(this.data.tripId,dates)
-   const fresh=(p.transfers || []).find(t=>view.offset?(t.offset_only && t.to_participant_id===view.to.id):multiBill.sameTransfer(t,view.raw) && t.amount===view.amount)
-   if(!fresh)throw {message:'账单刚有变化，请刷新后再操作'}
-   const payload={dates:p.dates,token:p.token,currency:view.currency}
-   if(view.offset)payload.offset_participant_id=view.to.id
-   else Object.assign(payload,{from_participant_id:view.from.id,to_participant_id:view.to.id},withMark?{mark_id:view.markId}:fresh.plan_id?{plan_id:fresh.plan_id}:{})
-   if(kind==='paid')await api.markPaid(this.data.tripId,payload)
-   else await api.markPayment(this.data.tripId,payload)
+   await settle.perform({api,tripId:this.data.tripId,view,kind,dates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null})
    await this.reload()
   }catch(err){await this.reload()
 this.setData({error:err.message || '操作失败，请刷新后重试'})}

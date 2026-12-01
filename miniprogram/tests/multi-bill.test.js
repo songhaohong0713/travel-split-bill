@@ -67,7 +67,7 @@ function loadPage(api,modal=()=>true){
  const wx={getStorageSync(){},setStorageSync(){},showToast(){},showModal(o){calls.push(['modal',o.title]);o.success({confirm:modal(o)})},setClipboardData(o){calls.push(['clip',o.data])},navigateTo(){},setNavigationBarTitle(){}}
  const offline={listCachedTrips:()=>[{id:'t',name:'札幌 4 人行'}],isLocalTrip:()=>false}
  const load=(file,extra)=>{const module={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services',file),'utf8'),{module,exports:module.exports,wx,require:r=>r==='./api'?api:r==='./money'?require('../services/money'):require(path.join(__dirname,'../services',r)),Date,Promise,...extra});return module.exports}
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../pages/day-bill/index.js'),'utf8'),{Page(p){page=p},wx,Date,Promise,require(n){if(n.endsWith('/api'))return api;if(n.endsWith('/offline-trips'))return offline;if(n.endsWith('/ledger-view'))return load('ledger-view.js');return require(path.join(__dirname,'../services',path.basename(n)))}})
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../pages/day-bill/index.js'),'utf8'),{Page(p){page=p},wx,Date,Promise,require(n){if(n.endsWith('/api'))return api;if(n.endsWith('/offline-trips'))return offline;if(n.endsWith('/ledger-view'))return load('ledger-view.js');if(n.endsWith('/settle-actions'))return load('settle-actions.js');return require(path.join(__dirname,'../services',path.basename(n)))}})
  return {...page,data:structuredClone(page.data),setData(v){Object.assign(this.data,v)},calls}
 }
 
