@@ -6,3 +6,19 @@
 .avatar.self{background:var(--brand-green-border);color:var(--brand-green);border:2rpx solid var(--brand-green);flex-shrink:0}.transfer-direction{overflow-wrap:anywhere}.people{flex-shrink:0}
 
 .transfer-row{flex-wrap:wrap}.transfer-amount{margin-left:auto;min-width:0;overflow-wrap:anywhere}.table-row text{min-width:0;overflow-wrap:anywhere}
+
+/* Multi-member day bill (Figma 04c–04f). */
+.small{font-size:24rpx}.tiny{font-size:22rpx}.mine-filter{margin-top:20rpx;padding-bottom:20rpx;border-bottom:1rpx solid var(--bg-subtle);font-size:28rpx}
+.mtransfer{margin-top:20rpx;background:var(--bg-page);border-radius:var(--radius-transfer-row);padding:24rpx}
+.mtransfer.settled{opacity:.62}
+.mtop{display:flex;align-items:center;gap:20rpx}.mpeople{display:flex;align-items:center;gap:8rpx;flex-shrink:0}
+.mavatar{width:56rpx;height:56rpx;line-height:56rpx;border-radius:50%;color:#fff;text-align:center;font-size:24rpx;font-weight:700}
+.mtext{flex:1;min-width:0}.mtitle{font-size:28rpx;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mamount{text-align:right;font-size:32rpx;font-weight:700;flex-shrink:0}.mamount.payable{color:var(--status-pending)}.mamount.receivable{color:var(--brand-green)}
+.mnote{margin-top:16rpx}.mlink{color:var(--text-secondary);font-size:24rpx;text-decoration:underline;flex-shrink:0;margin-left:16rpx}
+.mactions{display:flex;justify-content:flex-end;gap:16rpx;margin-top:20rpx}
+.pill{margin:0;min-width:0;height:64rpx;line-height:64rpx;padding:0 28rpx;border-radius:var(--radius-pill);font-size:26rpx;background:var(--bg-surface);color:var(--text-primary);border:1rpx solid var(--border-divider)}
+.pill.primary-pill{background:var(--text-primary);color:var(--bg-surface);border-color:var(--text-primary)}
+.msplit{padding:20rpx 0;border-bottom:1rpx solid var(--bg-subtle)}.mname{font-size:28rpx;font-weight:500}.mnet{font-size:28rpx;font-weight:700}
+.mnet.payable{color:var(--status-pending)}.mnet.receivable{color:var(--brand-green)}
+.carried-out{color:var(--brand-green);font-size:26rpx;margin:-8rpx 0 24rpx}

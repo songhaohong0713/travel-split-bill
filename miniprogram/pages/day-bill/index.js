@@ -3,11 +3,12 @@ const ui=require('../../services/ledger-view')
 const {memberLabelMap}=require('../../services/member-labels')
 const money=require('../../services/money')
 const offline=require('../../services/offline-trips')
+const multiBill=require('../../services/multi-bill')
 const orderedDates=dates=>Array.from(new Set(dates)).sort()
 function decodeQuery(value){try{return decodeURIComponent(String(value || ''))}catch(_){return String(value || '')}}
 function timeLabel(value){if(!value)return '';const d=new Date(value);const day=`${d.getMonth()+1}/${d.getDate()}`;const today=new Date();return `${d.toDateString()===today.toDateString()?'今天':day} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
 Page({
- data:{expenseCount:0,transferCount:0,hasGroups:false,tripId:'',date:'',all:false,name:'',loading:true,busy:false,confirming:false,allSettled:false,loadedView:false,transferTitle:'转账',error:'',day:null,expenses:[],payments:[],pending:[],groupRows:[],previewGroups:[],scopeDates:[],scopeMessage:'',transfers:[],carry:[],carriedTo:[]},
+ data:{multi:false,onlyMine:false,multiRows:[],splits:[],multiExpenses:[],expenseCount:0,transferCount:0,hasGroups:false,tripId:'',date:'',all:false,name:'',loading:true,busy:false,confirming:false,allSettled:false,loadedView:false,transferTitle:'转账',error:'',day:null,expenses:[],payments:[],pending:[],groupRows:[],previewGroups:[],scopeDates:[],scopeMessage:'',transfers:[],carry:[],carriedTo:[]},
  onLoad(q){this.selectedDates=q.date?[q.date]:q.dates?orderedDates(decodeQuery(q.dates).split(',').filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d))):null;if(this.selectedDates&&!this.selectedDates.length)this.selectedDates=null;if(wx.setNavigationBarTitle)wx.setNavigationBarTitle({title:q.date?'当天账单':'合并结清'});this.setData({tripId:q.tripId,date:q.date || '',all:!q.date,name:decodeQuery(q.name),title:q.date?ui.dateTitle(q.date):'合并结清',loadedView:true});return this.reload()},
  onShow(){if(this.loaded)return this.reload()},
  async resolveTripName(){
@@ -24,6 +25,8 @@ Page({
    const [ledger,records,members,tripName]=await Promise.all([api.getLedger(this.data.tripId),api.listExpenses(this.data.tripId),api.listTripMembers(this.data.tripId),this.resolveTripName()])
    if(requestId!==this.loadSequence)return
    for(const record of records)record.ledger_summary=(ledger.expense_summaries || []).find(x=>x.id===record.id)
+   this.ledgerPayments=ledger.payments || []
+   if(members.length>2)return this.showMulti(ledger,records,members,tripName,requestId)
    const labels=memberLabelMap(members)
    const current=(members.find(m=>m.is_current) || {}).id
    const ordered=members.slice().sort((a,b)=>Number(!!b.is_current)-Number(!!a.is_current))
@@ -56,6 +59,65 @@ Page({
     const allTransfers=[...p.groups.map(transferView),...history.filter(t=>!p.groups.some(g=>g.currency===t.currency))],allActions=allTransfers.filter(t=>!t.settled && (t.recipient || !t.marked));this.setData({loading:false,allSettled:p.groups.length===0,transferTitle:allTransfers.length?(allTransfers[0].recipient?'收款':'付款'):'转账',hasTransfers:allTransfers.length>0,payerWaiting:p.groups.length>0 && !allActions.length,previewGroups:p.groups,scopeDates:scope,transferCount:allTransfers.length,transfers:allTransfers,canSettle:!compatibilityError && allActions.length>0,paymentLabel:allActions.length>1?'处理 '+allActions.length+' 笔待结清':allActions.length?(allActions[0].offset_only?'确认抵扣结清 ':allActions[0].recipient?'确认已收款 ':'我已付款 ')+allActions[0].amountText:allTransfers.length?'已标记付款，等待确认':'',scopeMessage:'包含：'+scope.map(d=>ui.dateTitle(d)).join('、')})
    }
   }catch(e){if(requestId!==this.loadSequence)return;this.setData({loading:false,error:e.message || '账单暂时无法加载，请重试',transfers:[],previewGroups:[],scopeDates:[]})}
+ },
+ async showMulti(ledger,records,members,tripName,requestId){
+  const currentId=(members.find(m=>m.is_current) || {}).id
+  const scope=this.data.all?null:[this.data.date]
+  const filtered=records.filter(r=>this.data.all || r.occurred_at===this.data.date)
+  const view=multiBill.dayView({ledger,members,currentId,date:this.data.date,records:filtered})
+  let rows=view.rows
+  if(this.data.all){
+   // Combined settlement: the open proposal of every closed day.
+   const p=await api.previewPayment(this.data.tripId,null).catch(e=>({transfers:[],error:e.message}))
+   if(requestId!==this.loadSequence)return
+   const known=multiBill.people(members,currentId)
+   const marks=(ledger.payer_marks || []).filter(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale)
+   rows=(p.transfers || []).map(t=>{const mark=marks.find(m=>multiBill.sameTransfer(m,t) && m.amount===t.amount)
+return multiBill.transferRow({...t,status:mark?'marked':'pending',mark_id:mark && mark.id,dates:mark?mark.dates:p.dates},{who:id=>known[String(id)] || {id,name:'已退出的成员',speak:'已退出的成员',initial:'?',color:'#8F8C84'},current:currentId,payments:ledger.payments,marks:ledger.payer_marks})})
+   this.selectedDates=p.dates || []
+  }
+  this.multiRows=rows
+  this.loaded=true
+  this.setData({multi:true,loading:false,name:tripName || this.data.name || '旅行账本',memberCount:members.length,expenseCount:filtered.length,original:ui.originalTotals(filtered),statusLabel:this.data.all?'':view.statusLabel,day:view.day,multiStatus:this.data.all?'pending':view.status,transferSummary:this.data.all?`共 ${rows.length} 笔`:view.transferSummary,multiRows:multiBill.onlyMine(rows,this.data.onlyMine),multiCount:rows.length,splits:this.data.all?[]:view.splits,multiExpenses:view.expenses,carriedOut:view.carriedOut,unmatched:view.unmatched,footnote:view.footnote,timezoneNeedsSetup:ledger.timezone_offset_minutes===null,scope})
+ },
+ toggleMine(e){const on=!!e.detail.value
+this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on)})},
+ openCarriedOut(){if(this.data.carriedOut)wx.navigateTo({url:'/pages/day-bill/index?tripId='+encodeURIComponent(this.data.tripId)+'&date='+this.data.carriedOut.date+'&name='+encodeURIComponent(this.data.name)})},
+ async act(e){
+  if(this.data.busy)return
+  const view=this.data.multiRows[Number(e.currentTarget.dataset.index)]
+  const kind=e.currentTarget.dataset.kind
+  if(!view)return
+  if(kind==='copy')return wx.setClipboardData({data:view.amount})
+  const ask=multiBill.confirmation(view,kind)
+  if(!await new Promise(resolve=>wx.showModal({title:ask.title,content:ask.content,confirmText:ask.confirmText,success:r=>resolve(r.confirm),fail:()=>resolve(false)})))return
+  this.setData({busy:true,error:''})
+  try{
+   const withMark=kind==='confirm' && view.markId
+   // The proposal is always re-read: its token guards against a changed bill.
+   const dates=withMark?view.markDates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null
+   const p=await api.previewPayment(this.data.tripId,dates)
+   const fresh=(p.transfers || []).find(t=>view.offset?(t.offset_only && t.to_participant_id===view.to.id):multiBill.sameTransfer(t,view.raw) && t.amount===view.amount)
+   if(!fresh)throw {message:'账单刚有变化，请刷新后再操作'}
+   const payload={dates:p.dates,token:p.token,currency:view.currency}
+   if(view.offset)payload.offset_participant_id=view.to.id
+   else Object.assign(payload,{from_participant_id:view.from.id,to_participant_id:view.to.id},withMark?{mark_id:view.markId}:fresh.plan_id?{plan_id:fresh.plan_id}:{})
+   if(kind==='paid')await api.markPaid(this.data.tripId,payload)
+   else await api.markPayment(this.data.tripId,payload)
+   await this.reload()
+  }catch(err){await this.reload()
+this.setData({error:err.message || '操作失败，请刷新后重试'})}
+  finally{this.setData({busy:false})}
+ },
+ async revokeMark(e){
+  const view=this.data.multiRows[Number(e.currentTarget.dataset.index)]
+  if(!view || this.data.busy)return
+  if(!await ui.confirm('撤销后对方会看到这笔回到待付款。','撤销付款标记？'))return
+  this.setData({busy:true,error:''})
+  try{await api.revokePayerMark(this.data.tripId,view.markId)
+await this.reload()}
+  catch(err){await this.reload()
+this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:false})}
  },
  async confirmPayment(){
   if(this.data.loading || this.data.compatibilityError || this.data.confirming || this.data.busy || this.data.payerWaiting || (this.data.day && this.data.day.status==='recording'))return
@@ -90,7 +152,8 @@ Page({
  async revoke(e){
   if(this.data.loading || this.data.busy || this.data.confirming)return
   const id=e && e.currentTarget.dataset.id
-  const records=id?this.data.payments.filter(p=>p.id===id):this.data.payments.filter(p=>!p.revoked_at)
+  const pool=this.data.multi?(this.ledgerPayments || []):this.data.payments
+  const records=id?pool.filter(p=>p.id===id):pool.filter(p=>!p.revoked_at)
   if(!records.length)return
   const affected=orderedDates(records.flatMap(p=>(p.allocations||[]).map(a=>a.date)));if(!await ui.confirm('将撤销以下日期的结清：'+affected.map(d=>ui.dateTitle(d)).join('、')+'。历史转账记录仍会保留；如有后续结清依赖，需先撤销后续记录。','撤销结清？'))return
   this.setData({busy:true,error:''})

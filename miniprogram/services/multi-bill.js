@@ -1,0 +1,230 @@
+// Day bill for trips of three or more members (Figma 04c–04f).
+// Pure functions: the page passes in the ledger, members and the day, and
+// renders what comes back. Two-member trips keep their own layout.
+const money = require('./money')
+
+const PALETTE = ['#B5523B', '#4A5A7A', '#8A6D1F', '#6B4E7A', '#3E6E73', '#7A5A44']
+
+function people(members, currentId) {
+  const others = (members || []).filter((m) => String(m.id) !== String(currentId))
+  const byId = {}
+  for (const m of members || []) {
+    const id = String(m.id)
+    const current = id === String(currentId)
+    const name = current ? '我' : String(m.nickname || '').trim() || '成员' + (others.indexOf(m) + 1)
+    byId[id] = {
+      id,
+      current,
+      placeholder: !!m.is_placeholder,
+      name,
+      // "你 → 小林" in sentences, "我" in the avatar.
+      speak: current ? '你' : name,
+      initial: current ? '我' : Array.from(name)[0],
+      color: current ? '#2F5D4E' : PALETTE[others.indexOf(m) % PALETTE.length],
+    }
+  }
+  return byId
+}
+
+function unknown(id) {
+  return { id, name: '已退出的成员', speak: '已退出的成员', initial: '?', color: '#8F8C84', placeholder: false, current: false }
+}
+
+function timeLabel(value, now = new Date()) {
+  if (!value) return ''
+  const d = new Date(value)
+  const day = d.toDateString() === now.toDateString() ? '今天' : `${d.getMonth() + 1}/${d.getDate()}`
+  return `${day} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+function shortDate(value) {
+  return String(value).slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/')
+}
+
+function unitLabel(currency) {
+  return currency === 'CNY' ? '人民币' : currency
+}
+
+function sameTransfer(row, item) {
+  return row.currency === item.currency && row.from_participant_id === item.from_participant_id && row.to_participant_id === item.to_participant_id
+}
+
+// One transfer as the 04d states describe it, seen from the current member.
+function transferRow(row, { who, current, payments, marks, now }) {
+  const from = row.from_participant_id ? who(row.from_participant_id) : null
+  const to = who(row.to_participant_id)
+  const mine = (from && from.current) || to.current
+  const bothPlaceholders = !!(from && from.placeholder && to.placeholder)
+  const days = row.dates || []
+  const view = {
+    key: [row.status, row.payment_id || row.mark_id || '', row.currency, row.from_participant_id, row.to_participant_id].join(':'),
+    status: row.status,
+    currency: row.currency,
+    amount: row.amount,
+    amountText: money.formatMoney(row.currency, row.amount),
+    unit: unitLabel(row.currency),
+    from,
+    to,
+    offset: !!row.offset_only || !from,
+    mine: !!mine,
+    dates: days,
+    span: days.length > 1 ? `${shortDate(days[0])}–${shortDate(days[days.length - 1])} 共 ${days.length} 天 · 整笔` : '',
+    tone: row.status === 'settled' ? 'settled' : from && from.current ? 'payable' : to.current ? 'receivable' : 'plain',
+    actions: [],
+    note: '',
+    noteTone: 'green',
+    raw: row,
+  }
+  view.title = view.offset ? `${to.speak} · 互相抵消` : `${from.speak} → ${to.speak}`
+  if (row.status === 'settled') {
+    const payment = (payments || []).find((p) => p.id === row.payment_id) || {}
+    const actor = who(payment.created_by || '')
+    const when = timeLabel(payment.created_at, now)
+    view.subtitle = view.offset ? '已抵消' : from.placeholder || to.placeholder ? '占位成员' : '已结清'
+    view.paymentId = row.payment_id
+    view.note = payment.on_behalf
+      ? `已结清 · ${actor.name} ${when} 代为确认`
+      : view.offset
+        ? `已结清 · ${actor.name} ${when} 确认抵消`
+        : `${actor.current ? '你' : actor.name} ${when} 确认收款`
+    view.noteTone = 'muted'
+    view.revocable = true
+    return view
+  }
+  if (row.status === 'marked') {
+    const mark = (marks || []).find((m) => m.id === row.mark_id) || {}
+    const marker = who(mark.marked_by || '')
+    view.markId = row.mark_id
+    view.markDates = mark.dates || days
+    view.note = `${marker.current ? '你' : marker.name} ${timeLabel(mark.marked_at, now)} 标记已付款`
+    if (to.current) {
+      view.subtitle = '等你确认收款'
+      view.actions = [{ kind: 'confirm', label: '确认已收款', primary: true }]
+    } else {
+      view.subtitle = `等${to.name}确认收款`
+      if (marker.current) view.revokeMark = true
+    }
+    return view
+  }
+  // Pending.
+  if (view.offset) {
+    view.subtitle = '这几天的账互相抵消，不用转账'
+    view.actions = [{ kind: 'offset', label: '确认抵消', primary: true }]
+    return view
+  }
+  if (from.current) {
+    view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : '待你付款'
+    view.actions = [{ kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
+  } else if (to.current) {
+    view.subtitle = from.placeholder ? '占位成员' : `待${from.name}付款`
+    view.actions = from.placeholder
+      ? [{ kind: 'receivedFromPlaceholder', label: '标记已收' }]
+      : [{ kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
+  } else if (bothPlaceholders) {
+    view.subtitle = '双方都是占位成员 · 任何人可代为结清'
+    view.actions = [{ kind: 'settleForPlaceholders', label: '代为结清' }]
+  } else {
+    view.subtitle = `等${from.name}付款`
+  }
+  return view
+}
+
+// The modal text for actions that settle at once (04e).
+function confirmation(view, kind) {
+  if (kind === 'paid' && view.to.placeholder) {
+    return { title: `确认已付给 ${view.to.name} ${view.amountText}？`, content: `${view.to.name} 是占位成员，不使用小程序。确认后这笔直接结清，之后可以撤销。`, confirmText: '确认已付' }
+  }
+  if (kind === 'receivedFromPlaceholder') {
+    return { title: `确认已收到 ${view.from.name} 的 ${view.amountText}？`, content: `${view.from.name} 是占位成员，不使用小程序。确认后这笔直接结清，之后可以撤销。`, confirmText: '确认已收' }
+  }
+  if (kind === 'settleForPlaceholders') {
+    return { title: `确认 ${view.from.name} 已付给 ${view.to.name} ${view.amountText}？`, content: '两人都是占位成员。确认后这笔直接结清，记录为你代为操作，之后可以撤销。', confirmText: '确认结清' }
+  }
+  if (kind === 'offset') {
+    return { title: '确认互相抵消？', content: `${view.to.name}这几天收的和付的正好相等，不用转账。确认后这几天结清，之后可以撤销。`, confirmText: '确认抵消' }
+  }
+  if (kind === 'paid') {
+    return { title: `已付给 ${view.to.name} ${view.amountText}？`, content: '请确认已经实际转账。标记后等对方确认收款才算结清。', confirmText: '我已付款' }
+  }
+  return { title: `确认已收到 ${view.from.name} 的 ${view.amountText}？`, content: '确认后这笔结清，之后可以撤销。', confirmText: '确认已收款' }
+}
+
+// Per member: net on the right, paid and owed below (04c), plus a line for
+// adjustments rolled in from a settled day (04f).
+function splitRows(day, who, order) {
+  return (day.groups || []).map((g) => {
+    const carries = (day.carry_entries || []).filter((c) => c.currency === g.currency)
+    return {
+      currency: g.currency,
+      unit: g.currency === 'CNY' ? '元' : g.currency,
+      members: order.map((id) => {
+        const p = who(id)
+        const net = (g.net_by_participant[id] || {}).amount || '0'
+        const carry = carries.filter((c) => c.participant_id === id)
+        const units = money.units(net, g.currency)
+        return {
+          id,
+          name: p.name,
+          placeholder: p.placeholder,
+          netText: (units > 0n ? '+' : '') + money.formatMoney(g.currency, net),
+          tone: units > 0n ? 'receivable' : units < 0n ? 'payable' : 'plain',
+          detail: `实付 ${money.formatMoney(g.currency, (g.paid_by_participant[id] || {}).amount || '0')} · 应承担 ${money.formatMoney(g.currency, (g.responsibility_by_participant[id] || {}).amount || '0')}`,
+          carry: carry.map((c) => `含 ${shortDate(c.source_date)} 补差 ${money.units(c.signed_amount, c.currency) > 0n ? '+' : ''}${money.formatMoney(c.currency, c.signed_amount)}`).join('；'),
+        }
+      }),
+    }
+  })
+}
+
+function expenseRows(records, ledger, who, labels) {
+  return records.map((record) => {
+    const view = money.expenseView(record, ledger.currency, labels)
+    const summary = (ledger.expense_summaries || []).find((x) => x.id === record.id) || {}
+    const group = (summary.groups || [])[0]
+    const shares = group ? Object.values(group.responsibility_by_participant || {}).map((v) => v.amount).filter((a) => Number(a) > 0) : []
+    const even = shares.length > 0 && shares.every((a) => a === shares[0])
+    const payer = ((record.payload || {}).expenses || [])[0]?.payer_id
+    const by = payer ? who(payer) : null
+    return {
+      id: record.id,
+      title: view.title,
+      meta: [shares.length ? `${shares.length} 人${even ? '平分' : '分摊'}` : '', by ? (by.current ? '我付' : `${by.name} 付`) : ''].filter(Boolean).join(' · '),
+      originalText: view.originalText,
+      settlementText: view.settlementText && view.settlementText !== view.originalText ? '≈ ' + view.settlementText : '',
+    }
+  })
+}
+
+// Everything the multi-member day bill shows.
+function dayView({ ledger, members, currentId, date, records, now = new Date() }) {
+  const known = people(members, currentId)
+  const who = (id) => known[String(id)] || unknown(id)
+  const day = (ledger.days || []).find((d) => d.date === date) || null
+  const labels = Object.fromEntries(Object.values(known).map((p) => [p.id, p.name]))
+  const order = Object.keys(known).sort((a, b) => Number(known[b].current) - Number(known[a].current))
+  const rows = ((day && day.transfers) || []).map((row) => transferRow(row, { who, current: currentId, payments: ledger.payments, marks: ledger.payer_marks, now }))
+  const settled = rows.filter((r) => r.status === 'settled').length
+  const carriedOut = (ledger.days || []).filter((d) => (d.carry_entries || []).some((c) => c.source_date === date)).map((d) => d.date)
+  const open = rows.filter((r) => r.status !== 'settled').length
+  const status = day ? day.status : 'recording'
+  return {
+    day,
+    status,
+    statusLabel: { recording: '记录中', pending: '待结清', settled: '已结清', invalid: '需补全' }[status] || '',
+    rows,
+    transferSummary: `共 ${rows.length} 笔 · 已结清 ${settled} 笔`,
+    splits: day ? splitRows(day, who, order) : [],
+    expenses: expenseRows(records, ledger, who, labels),
+    carriedOut: carriedOut.length ? { date: carriedOut[0], text: `之后的改动已转入 ${shortDate(carriedOut[0])} ›` } : null,
+    // A member can hold a balance no transfer matches yet; it is settled
+    // together with the day it rolls into.
+    unmatched: status === 'pending' && !open && (day.balances || []).length > 0,
+    footnote: `按每笔消费的参考汇率折算成${unitLabel(ledger.currency) === '人民币' ? '人民币' : ledger.currency}。付款方标记已付款，收款方确认后结清。`,
+  }
+}
+
+function onlyMine(rows, on) {
+  return on ? rows.filter((r) => r.mine) : rows
+}
+
+module.exports = { people, transferRow, confirmation, splitRows, dayView, onlyMine, sameTransfer, PALETTE }

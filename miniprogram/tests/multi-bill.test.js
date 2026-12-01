@@ -1,0 +1,101 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path')
+const bill=require('../services/multi-bill')
+
+const D='2026-11-14'
+const members=[{id:'me',is_current:true},{id:'lin',nickname:'小林'},{id:'zhou',nickname:'阿周'},{id:'mia',nickname:'Mia',is_placeholder:true}]
+const group={currency:'CNY',
+ paid_by_participant:{me:{amount:'204.00'},lin:{amount:'510.00'},zhou:{amount:'153.00'},mia:{amount:'68.00'}},
+ responsibility_by_participant:{me:{amount:'263.50'},lin:{amount:'229.50'},zhou:{amount:'229.50'},mia:{amount:'212.50'}},
+ net_by_participant:{me:{amount:'-59.50'},lin:{amount:'280.50'},zhou:{amount:'-76.50'},mia:{amount:'-144.50'}}}
+function ledger(){return {currency:'CNY',
+ days:[{date:D,status:'pending',groups:[group],balances:[{currency:'CNY',participant_id:'me',amount:'-59.50'}],carry_entries:[],transfers:[
+  {status:'pending',currency:'CNY',amount:'59.50',from_participant_id:'me',to_participant_id:'lin',dates:[D]},
+  {status:'marked',mark_id:'m1',currency:'CNY',amount:'76.50',from_participant_id:'zhou',to_participant_id:'lin',dates:[D]},
+  {status:'settled',payment_id:'p1',currency:'CNY',amount:'144.50',from_participant_id:'mia',to_participant_id:'lin',dates:[D]}]}],
+ payments:[{id:'p1',created_by:'lin',created_at:'2026-11-15T09:30:00',on_behalf:{by:'lin',placeholder:'payer'}}],
+ payer_marks:[{id:'m1',marked_by:'zhou',marked_at:'2026-11-14T21:02:00',dates:[D]}],
+ expense_summaries:[]}}
+
+test('the 04c day reads as three transfer states from my point of view',()=>{
+ const view=bill.dayView({ledger:ledger(),members,currentId:'me',date:D,records:[],now:new Date('2026-11-14T22:00:00')})
+ assert.equal(view.statusLabel,'待结清')
+ assert.equal(view.transferSummary,'共 3 笔 · 已结清 1 笔')
+ const [mine,others,placeholder]=view.rows
+ assert.deepEqual([mine.title,mine.subtitle,mine.tone,mine.amountText,mine.unit],['你 → 小林','待你付款','payable','¥59.50','人民币'])
+ assert.deepEqual(mine.actions.map(a=>a.label),['复制金额','我已付款'])
+ assert.deepEqual([others.title,others.subtitle,others.note,others.actions.length],['阿周 → 小林','等小林确认收款','阿周 今天 21:02 标记已付款',0])
+ assert.equal(others.mine,false)
+ assert.deepEqual([placeholder.title,placeholder.subtitle,placeholder.note,placeholder.revocable],['Mia → 小林','占位成员','已结清 · 小林 11/15 09:30 代为确认',true])
+ assert.deepEqual(bill.onlyMine(view.rows,true).map(r=>r.title),['你 → 小林'])
+})
+
+test('rows follow 04d for every role, including placeholders and offsets',()=>{
+ const who=id=>bill.people(members,'me')[id]
+ const row=(r,extra={})=>bill.transferRow({currency:'CNY',amount:'40.00',dates:[D],...r},{who,payments:[],marks:[{id:'mk',marked_by:'me',marked_at:'2026-11-14T20:30:00',dates:[D]}],...extra})
+ const iMarked=row({status:'marked',mark_id:'mk',from_participant_id:'me',to_participant_id:'lin'})
+ assert.deepEqual([iMarked.subtitle,iMarked.revokeMark,iMarked.actions.length],['等小林确认收款',true,0])
+ const owedToMe=row({status:'pending',from_participant_id:'zhou',to_participant_id:'me'})
+ assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待阿周付款',['提醒','确认已收款']])
+ const markedToMe=row({status:'marked',mark_id:'mk',from_participant_id:'zhou',to_participant_id:'me'})
+ assert.deepEqual([markedToMe.subtitle,markedToMe.actions.map(a=>a.kind)],['等你确认收款',['confirm']])
+ const toPlaceholder=row({status:'pending',from_participant_id:'me',to_participant_id:'mia'})
+ assert.equal(toPlaceholder.subtitle,'Mia 是占位成员 · 确认后直接结清')
+ assert.match(bill.confirmation(toPlaceholder,'paid').title,/确认已付给 Mia ¥40.00/)
+ const fromPlaceholder=row({status:'pending',from_participant_id:'mia',to_participant_id:'me'})
+ assert.deepEqual(fromPlaceholder.actions.map(a=>a.label),['标记已收'])
+ assert.match(bill.confirmation(fromPlaceholder,'receivedFromPlaceholder').content,/直接结清/)
+ const offset=row({status:'pending',from_participant_id:null,to_participant_id:'zhou',amount:'0.00',offset_only:true})
+ assert.deepEqual([offset.title,offset.actions.map(a=>a.kind)],['阿周 · 互相抵消',['offset']])
+ const span=row({status:'pending',from_participant_id:'me',to_participant_id:'lin',dates:['2026-11-13',D]})
+ assert.equal(span.span,'11/13–11/14 共 2 天 · 整笔')
+})
+
+test('split detail puts the net on the right and notes adjustments rolled in',()=>{
+ const l=ledger()
+ l.days[0].carry_entries=[{participant_id:'zhou',source_date:'2026-11-12',currency:'CNY',signed_amount:'10.00'}]
+ const [split]=bill.dayView({ledger:l,members,currentId:'me',date:D,records:[]}).splits
+ assert.deepEqual(split.members.map(m=>[m.name,m.netText,m.tone]),[['我','-¥59.50','payable'],['小林','+¥280.50','receivable'],['阿周','-¥76.50','payable'],['Mia','-¥144.50','payable']])
+ assert.equal(split.members[0].detail,'实付 ¥204.00 · 应承担 ¥263.50')
+ assert.equal(split.members[2].carry,'含 11/12 补差 +¥10.00')
+ assert.equal(split.members[3].placeholder,true)
+})
+
+function loadPage(api,modal=()=>true){
+ let page;const calls=[]
+ const wx={getStorageSync(){},setStorageSync(){},showToast(){},showModal(o){calls.push(['modal',o.title]);o.success({confirm:modal(o)})},setClipboardData(o){calls.push(['clip',o.data])},navigateTo(){},setNavigationBarTitle(){}}
+ const offline={listCachedTrips:()=>[{id:'t',name:'札幌 4 人行'}],isLocalTrip:()=>false}
+ const load=(file,extra)=>{const module={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services',file),'utf8'),{module,exports:module.exports,wx,require:r=>r==='./api'?api:r==='./money'?require('../services/money'):require(path.join(__dirname,'../services',r)),Date,Promise,...extra});return module.exports}
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../pages/day-bill/index.js'),'utf8'),{Page(p){page=p},wx,Date,Promise,require(n){if(n.endsWith('/api'))return api;if(n.endsWith('/offline-trips'))return offline;if(n.endsWith('/ledger-view'))return load('ledger-view.js');return require(path.join(__dirname,'../services',path.basename(n)))}})
+ return {...page,data:structuredClone(page.data),setData(v){Object.assign(this.data,v)},calls}
+}
+
+test('the page renders the multi-member bill and settles a row through its own transfer',async()=>{
+ const sent=[]
+ const api={getLedger:async()=>ledger(),listExpenses:async()=>[],listTripMembers:async()=>members,
+  previewPayment:async(t,dates)=>{sent.push(['preview',dates]);return {dates:[D],token:'tok',transfers:[{currency:'CNY',amount:'59.50',from_participant_id:'me',to_participant_id:'lin',plan_id:'plan'}]}},
+  markPaid:async(t,body)=>sent.push(['markPaid',body]),markPayment:async(t,body)=>sent.push(['markPayment',body])}
+ const p=loadPage(api)
+ await p.onLoad({tripId:'t',date:D})
+ assert.equal(p.data.multi,true)
+ assert.equal(p.data.multiRows.length,3)
+ assert.equal(p.data.splits[0].members.length,4)
+ await p.act({currentTarget:{dataset:{index:0,kind:'paid'}}})
+ assert.deepEqual(JSON.parse(JSON.stringify(sent.find(s=>s[0]==='markPaid')[1])),{dates:[D],token:'tok',currency:'CNY',from_participant_id:'me',to_participant_id:'lin',plan_id:'plan'})
+ await p.act({currentTarget:{dataset:{index:0,kind:'copy'}}})
+ assert.deepEqual([...p.calls.at(-1)],['clip','59.50'])
+ p.toggleMine({detail:{value:true}})
+ assert.deepEqual([...p.data.multiRows.map(r=>r.title)],['你 → 小林'])
+})
+
+test('a vanished transfer is not settled blindly, and two-member trips keep their layout',async()=>{
+ const api={getLedger:async()=>ledger(),listExpenses:async()=>[],listTripMembers:async()=>members,previewPayment:async()=>({dates:[D],token:'t',transfers:[]}),markPaid:async()=>{throw new Error('must not be called')}}
+ const p=loadPage(api)
+ await p.onLoad({tripId:'t',date:D})
+ await p.act({currentTarget:{dataset:{index:0,kind:'paid'}}})
+ assert.match(p.data.error,/账单刚有变化/)
+ const pair=loadPage({getLedger:async()=>({days:[{date:D,status:'pending',pending:[],groups:[]}],payments:[]}),listExpenses:async()=>[],listTripMembers:async()=>members.slice(0,2)})
+ await pair.onLoad({tripId:'t',date:D})
+ assert.equal(pair.data.multi,false)
+})
