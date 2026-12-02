@@ -130,14 +130,14 @@ test('custom multi-item reload can change only its title and still save unchange
 
 test('repeated previews and reopening the page reuse a file but check permission every time',async()=>{
  const cache=require('../services/receipt-preview-cache');cache.clear();let reads=0,downloads=0,shown=[];
- const api={getExpenseReceipt:async()=>({status:'available',url:'https://private.example/image.png?token='+(++reads)}),downloadExpenseReceipt:async()=>'/tmp/original-'+(++downloads)+'.png'};
+ const api={getExpenseReceipt:async()=>({status:'available',file_id:'cloud://env/receipts/view/a/image.jpg?n='+(++reads)}),downloadExpenseReceipt:async()=>'/tmp/original-'+(++downloads)+'.png'};
  const setup=p=>{global.wx.getStorageSync=()=> 'a';global.wx.previewImage=o=>shown.push(o.current);global.wx.getImageInfo=o=>o.success({type:'png'});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''})};
  const p=pageHarness(api);setup(p);await p.loadReceipt();await p.previewReceipt();await p.previewReceipt();
  const q=pageHarness(api);setup(q);await q.previewReceipt();assert.deepEqual(shown,['/tmp/original-1.png','/tmp/original-1.png','/tmp/original-1.png']);assert.equal(reads,4);assert.equal(downloads,1);assert.equal(q.data.previewLoading,false);cache.clear();
 });
 
 test('failed original download never opens a blank preview and allows retry',async()=>{
- let shown=0;const p=pageHarness({getExpenseReceipt:async()=>({status:'available',url:'https://private/image.png'}),downloadExpenseReceipt:async()=>{throw {message:'原图下载超时，请重试'}}});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});global.wx.previewImage=()=>shown++;
+ let shown=0;const p=pageHarness({getExpenseReceipt:async()=>({status:'available',file_id:'cloud://private/image'}),downloadExpenseReceipt:async()=>{throw {message:'原图下载超时，请重试'}}});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});global.wx.previewImage=()=>shown++;
  await p.previewReceipt();assert.equal(shown,0);assert.equal(p.data.previewLoading,false);assert.match(p.data.receiptError,/下载超时/);
 });
 
@@ -181,21 +181,21 @@ test('failed new receipt upload can retry the selected image and blocks duplicat
 
 test('expired temporary file redownloads and replacement invalidates the previous image',async()=>{
  const cache=require('../services/receipt-preview-cache');cache.clear();let downloads=0,version='v1',expired=false,shown=[];
- const p=pageHarness({getExpenseReceipt:async()=>({status:'available',url:'https://private/'+version+'?token=short'}),downloadExpenseReceipt:async()=>'/tmp/'+(++downloads)});
+ const p=pageHarness({getExpenseReceipt:async()=>({status:'available',file_id:'cloud://private/'+version}),downloadExpenseReceipt:async()=>'/tmp/'+(++downloads)});
  global.wx.getStorageSync=()=> 'a';global.wx.previewImage=o=>shown.push(o.current);global.wx.getImageInfo=o=>expired&&o.src==='/tmp/1'?o.fail({}):o.success({});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});
  await p.previewReceipt();await p.previewReceipt();assert.equal(downloads,1);expired=true;await p.previewReceipt();version='v2';await p.previewReceipt();assert.equal(downloads,3);assert.deepEqual(shown,['/tmp/1','/tmp/1','/tmp/2','/tmp/3']);cache.clear();
 });
 
 test('permission denial and account changes cannot display cached private receipts',async()=>{
  const cache=require('../services/receipt-preview-cache');cache.clear();let account='a',allowed=true,downloads=0,shown=0;
- const p=pageHarness({getExpenseReceipt:async()=>{if(!allowed)throw {statusCode:403,message:'无权查看'};return {status:'available',url:'https://private/v1'}},downloadExpenseReceipt:async()=>'/tmp/'+(++downloads)});
+ const p=pageHarness({getExpenseReceipt:async()=>{if(!allowed)throw {statusCode:403,message:'无权查看'};return {status:'available',file_id:'cloud://private/v1'}},downloadExpenseReceipt:async()=>'/tmp/'+(++downloads)});
  global.wx.getStorageSync=()=>account;global.wx.getImageInfo=o=>o.success({});global.wx.previewImage=()=>shown++;p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});
  await p.previewReceipt();allowed=false;await p.previewReceipt();assert.equal(shown,1);allowed=true;await p.previewReceipt();assert.equal(downloads,2);account='b';await p.previewReceipt();assert.equal(downloads,3);assert.equal(shown,3);cache.clear();
 });
 
 test('switching accounts while the permission request is pending never opens the original',async()=>{
  let account='a',resolve,shown=0,downloads=0;const p=pageHarness({getExpenseReceipt:()=>new Promise(r=>resolve=r),downloadExpenseReceipt:async()=>{downloads++;return '/tmp/image'}});
- global.wx.getStorageSync=()=>account;global.wx.previewImage=()=>shown++;global.wx.getImageInfo=o=>o.success({});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});const pending=p.previewReceipt();await Promise.resolve();account='b';resolve({status:'available',url:'https://private/image'});await pending;assert.equal(downloads,0);assert.equal(shown,0);assert.match(p.data.receiptError,/登录|账号/);
+ global.wx.getStorageSync=()=>account;global.wx.previewImage=()=>shown++;global.wx.getImageInfo=o=>o.success({});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});const pending=p.previewReceipt();await Promise.resolve();account='b';resolve({status:'available',file_id:'cloud://private/image'});await pending;assert.equal(downloads,0);assert.equal(shown,0);assert.match(p.data.receiptError,/登录|账号/);
 });
 
  test('foreign debit converts to trip currency and requires its own rate',()=>{

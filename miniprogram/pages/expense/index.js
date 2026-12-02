@@ -152,8 +152,8 @@ this.sync({splitChanged:true,customShares:shares})},
     const metadata=await api.getExpenseReceipt(this.data.tripId,this.data.expenseId);
     if(account!==this.receiptAccount())throw {message:'登录账号已变更，请重新打开账单'};
     if(!active())return;
-    if(metadata.status!=='available'||!metadata.url){receiptCache.remove(scope);throw {code:'RECEIPT_IMAGE_MISSING',message:'原图不存在，请重新上传小票'}}
-    const version=metadata.url.split('?')[0];
+    if(metadata.status!=='available'||!metadata.file_id){receiptCache.remove(scope);throw {code:'RECEIPT_IMAGE_MISSING',message:'原图不存在，请重新上传小票'}}
+    const version=String(metadata.file_id).split('?')[0];
     path=receiptCache.get(account,scope,version);
     if(path){try{info=await decode(path)}catch(_){receiptCache.remove(scope);path=''}}
     if(!path){

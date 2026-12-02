@@ -6,16 +6,29 @@ function authorizationHeader() {
   return { Authorization: accessToken ? `Bearer ${accessToken}` : "" }
 }
 
+function callBody(data) {
+  if (typeof data !== "string") return data
+  try { return JSON.parse(data) } catch (_) { return undefined }
+}
+
 function rawRequest(path, options = {}) {
   return new Promise((resolve, reject) => {
-    wx.request({
-      url: `${app.globalData.apiBaseUrl}${path}`,
+    wx.cloud.callContainer({
+      config: { env: app.globalData.cloudEnvId },
+      path,
       method: options.method || "GET",
       data: options.data,
-      header: { "X-Client-Timezone-Offset": String(new Date().getTimezoneOffset()), ...authorizationHeader(), ...(options.header || {}) },
+      timeout: 15000,
+      header: {
+        "X-Client-Timezone-Offset": String(new Date().getTimezoneOffset()),
+        ...authorizationHeader(),
+        ...(options.header || {}),
+        "X-WX-SERVICE": app.globalData.cloudService || "travel-split-api"
+      },
       success(response) {
-        if (response.statusCode >= 200 && response.statusCode < 300) return resolve(response.data.data)
-        reject({ ...(response.data && response.data.error || { code: "NETWORK_ERROR", message: "请求未完成" }), statusCode: response.statusCode })
+        const body = callBody(response.data)
+        if (response.statusCode >= 200 && response.statusCode < 300) return resolve(body && body.data)
+        reject({ ...(body && body.error || { code: "NETWORK_ERROR", message: "请求未完成" }), statusCode: response.statusCode })
       },
       fail() { reject({ code: "NETWORK_ERROR", message: "网络不可用，请稍后重试" }) }
     })
@@ -120,45 +133,46 @@ function deleteExpense(tripId, expenseId) { return request(`/v1/trips/${tripId}/
 async function deleteTrip(tripId) { const result=await request(`/v1/trips/${tripId}`, { method: "DELETE" });require("./offline-trips").forgetTrip(tripId);return result }
 function publishSettlement(tripId, data) { return request(`/v1/trips/${tripId}/settlements/publish`, { method: "POST", data }) }
 function createShareLink(tripId, expiresInDays) { return request(`/v1/trips/${tripId}/share-links`, { method: "POST", data: { expires_in_days: expiresInDays } }) }
+function cloudUpload(cloudPath, filePath) {
+  return new Promise((resolve, reject) => wx.cloud.uploadFile({
+    cloudPath, filePath,
+    success(response) { response.fileID ? resolve(response.fileID) : reject({ code: "NETWORK_ERROR", message: "小票上传未完成" }) },
+    fail(error) { console.error("receipt_upload_failed", { errMsg: error.errMsg || "", hasFilePath: Boolean(filePath) }); reject({ code: "NETWORK_ERROR", message: "网络不可用，请稍后重试" }) }
+  }))
+}
+
 async function uploadReceipt(tripId, filePath, options = {}) {
   await ensureAuthenticated()
-  return new Promise((resolve, reject) => wx.uploadFile({
-    url: `${app.globalData.apiBaseUrl}/v1/receipt-jobs`, filePath, name: "file",
-    formData: { trip_id: tripId, recognize: options.recognize === false ? 'false' : 'true' }, header: authorizationHeader(),
-    success(response) {
-      let body
-      try { body = typeof response.data === "string" ? JSON.parse(response.data) : response.data } catch (_) { return reject({ code: "NETWORK_ERROR", message: "识别服务返回异常" }) }
-      if (response.statusCode === 202) return resolve(body.data)
-      reject({ ...(body.error || { code: "NETWORK_ERROR", message: "识别请求未完成" }), statusCode: response.statusCode })
-    },
-    fail(error) { console.error("receipt_upload_failed", { errMsg: error.errMsg || "", hasFilePath: Boolean(filePath) }); reject({ code: "NETWORK_ERROR", message: "网络不可用，请稍后重试" }) },
-  })).catch(async error => {
+  const extension = String(filePath || "").toLowerCase().endsWith(".png") ? "png" : "jpg"
+  const fileID = await cloudUpload(`receipts/inbox/${uuid4()}.${extension}`, filePath)
+  try {
+    return await request("/v1/receipt-jobs/file", { method: "POST", data: { trip_id: tripId, file_id: fileID, recognize: options.recognize !== false } })
+  } catch (error) {
     if (error.statusCode === 401 && !options.authRetried) {
       await ensureAuthenticated(true)
       return uploadReceipt(tripId, filePath, { ...options, authRetried: true })
     }
     throw error
-  })
+  }
 }
 
 function getReceiptJob(jobId) { return request(`/v1/receipt-jobs/${jobId}`) }
 function getExpenseReceipt(tripId, expenseId) { return request(`/v1/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}/receipt`) }
-async function downloadExpenseReceipt(tripId, expenseId, onProgress, authRetried = false) {
-  await ensureAuthenticated()
+async function downloadExpenseReceipt(tripId, expenseId, onProgress) {
+  const metadata = await getExpenseReceipt(tripId, expenseId)
+  if (!metadata || metadata.status !== "available" || !metadata.file_id) {
+    throw { statusCode: 404, code: "RECEIPT_IMAGE_MISSING", message: "原图不存在，请重新上传小票" }
+  }
   return new Promise((resolve, reject) => {
-    const task = wx.downloadFile({
-      url: `${app.globalData.apiBaseUrl}/v1/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}/receipt/file`,
-      header: authorizationHeader(), timeout: 120000,
+    const task = wx.cloud.downloadFile({
+      fileID: metadata.file_id,
       success(r) {
-        if (r.statusCode === 200 && r.tempFilePath) return resolve(r.tempFilePath)
-        reject({ statusCode: r.statusCode, code: r.statusCode === 404 ? 'RECEIPT_IMAGE_MISSING' : 'RECEIPT_DOWNLOAD_FAILED', message: r.statusCode === 404 ? '原图不存在，请重新上传小票' : '原图暂时无法下载，请稍后重试' })
+        if (r.tempFilePath) return resolve(r.tempFilePath)
+        reject({ code: "RECEIPT_DOWNLOAD_FAILED", message: "原图暂时无法下载，请稍后重试" })
       },
-      fail(e) { reject({ code: 'RECEIPT_DOWNLOAD_FAILED', message: String(e.errMsg || '').includes('timeout') ? '原图下载超时，请重试' : '原图下载失败，请检查网络后重试' }) },
+      fail(e) { reject({ code: "RECEIPT_DOWNLOAD_FAILED", message: String(e.errMsg || "").includes("timeout") ? "原图下载超时，请重试" : "原图下载失败，请检查网络后重试" }) },
     })
     if (onProgress && task && task.onProgressUpdate) task.onProgressUpdate(onProgress)
-  }).catch(async e => {
-    if (e.statusCode === 401 && !authRetried) { await ensureAuthenticated(true); return downloadExpenseReceipt(tripId, expenseId, onProgress, true) }
-    throw e
   })
 }
 async function getLedger(tripId) {

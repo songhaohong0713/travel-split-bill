@@ -1,6 +1,11 @@
 import httpx
 import pytest
-from app.providers.receipt_storage import ReceiptStorage, ReceiptStorageError
+from app.providers.receipt_storage import (
+    ReceiptStorage,
+    ReceiptStorageError,
+    StorageFileIdPrefixUnset,
+    inbox_object_path,
+)
 
 
 @pytest.mark.anyio
@@ -87,3 +92,51 @@ async def test_authenticated_download_preserves_bytes_and_rejects_missing_or_inv
             await store.download("missing.png")
         with pytest.raises(ReceiptStorageError):
             await store.download("bad.png")
+
+
+def test_inbox_file_id_must_stay_in_this_environment():
+    name = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    assert (
+        inbox_object_path(f"cloud://test-env.bucket/receipts/inbox/{name}.jpg", "test-env")
+        == f"receipts/inbox/{name}.jpg"
+    )
+    with pytest.raises(ReceiptStorageError):
+        inbox_object_path(f"cloud://other-env/receipts/inbox/{name}.jpg", "test-env")
+    with pytest.raises(ReceiptStorageError):
+        inbox_object_path(
+            f"cloud://test-env.bucket/receipts/view/someone/{name}.jpg", "test-env"
+        )
+
+
+@pytest.mark.anyio
+async def test_member_read_copy_uses_the_configured_file_id_prefix(monkeypatch):
+    monkeypatch.setenv(
+        "CLOUDBASE_STORAGE_FILE_ID_PREFIX", "cloud://test-env.bucket"
+    )
+    seen = {}
+
+    def respond(request):
+        seen["path"] = request.url.path
+        seen["upsert"] = request.headers["x-upsert"]
+        return httpx.Response(200)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        store = ReceiptStorage("test-env", "secret", client=client)
+        file_id = await store.publish_member_read(
+            "member-1", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "jpg", b"\xff\xd8"
+        )
+    assert file_id == (
+        "cloud://test-env.bucket/receipts/view/member-1/"
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"
+    )
+    assert seen["path"].endswith(
+        "/receipts/view/member-1/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"
+    )
+    assert seen["upsert"] == "true"
+    monkeypatch.delenv("CLOUDBASE_STORAGE_FILE_ID_PREFIX")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        bare = ReceiptStorage("test-env", "secret", client=client)
+        with pytest.raises(StorageFileIdPrefixUnset):
+            await bare.publish_member_read(
+                "member-1", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "jpg", b"\xff\xd8"
+            )

@@ -39,6 +39,30 @@ class MemoryStorage:
             raise ReceiptStorageError("simulated storage outage")
         self.objects.pop(key, None)
 
+    def _ensure_cloud(self):
+        if not hasattr(self, "inbox"):
+            self.inbox = {}
+        if not hasattr(self, "views"):
+            self.views = {}
+
+    async def read_inbox(self, file_id):
+        self._ensure_cloud()
+        if file_id not in self.inbox:
+            raise FileNotFoundError(file_id)
+        return self.inbox[file_id]
+
+    async def delete_inbox(self, file_id):
+        self._ensure_cloud()
+        self.inbox.pop(file_id, None)
+
+    async def publish_member_read(self, openid, image_id, extension, image):
+        self._ensure_cloud()
+        self.views[f"{openid}/{image_id}.{extension}"] = image
+        return (
+            "cloud://test-env.bucket/receipts/view/"
+            f"{openid}/{image_id}.{extension}"
+        )
+
 
 @pytest.fixture
 def originals(ledger):
@@ -334,3 +358,49 @@ def test_permanently_failed_cleanup_does_not_starve_later_files(ledger):
         asyncio.run(drain_cleanup(None, s, store))
         assert store.deleted == ["good20"]
         assert len(s.scalars(select(ReceiptCleanup)).all()) == 20
+
+
+def test_cloud_file_id_is_readable_by_the_uploader_and_a_trip_member(originals):
+    from app.api.v1.auth import _hash
+    from app.db.models import User
+
+    c, base, store = originals
+    trip_id = base.rsplit("/", 1)[-1]
+    file_id = (
+        "cloud://test-env.bucket/receipts/inbox/"
+        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"
+    )
+    store.inbox = {file_id: jpeg()}
+    created = c.post(
+        "/v1/receipt-jobs/file",
+        headers=auth(),
+        json={"trip_id": trip_id, "file_id": file_id, "recognize": False},
+    )
+    assert created.status_code == 202, created.text
+    assert file_id not in store.inbox
+    assert list(store.objects.values()) == [jpeg()]
+    with db.SessionLocal() as s:
+        for user_id, openid in (("a", "uploaderOPENID"), ("b", "member-OPENID_1")):
+            s.get(User, user_id).wechat_openid_hash = _hash(openid)
+        s.commit()
+    saved, body = expense(c, base)
+    attach(c, base, saved, body, created.json()["data"]["id"])
+    endpoint = base + "/expenses/" + saved["id"] + "/receipt"
+    uploader = c.get(endpoint, headers={**auth("a"), "x-wx-openid": "uploaderOPENID"})
+    member = c.get(endpoint, headers={**auth("b"), "x-wx-openid": "member-OPENID_1"})
+    assert uploader.status_code == 200
+    assert member.status_code == 200
+    uploader_id = uploader.json()["data"]["file_id"]
+    member_id = member.json()["data"]["file_id"]
+    assert uploader_id.startswith(
+        "cloud://test-env.bucket/receipts/view/uploaderOPENID/"
+    )
+    assert member_id.startswith(
+        "cloud://test-env.bucket/receipts/view/member-OPENID_1/"
+    )
+    assert uploader_id.rsplit("/", 1)[-1] == member_id.rsplit("/", 1)[-1]
+    assert uploader_id != member_id
+    mismatch = c.get(endpoint, headers={**auth("a"), "x-wx-openid": "someone-else"})
+    assert mismatch.status_code == 403
+    assert mismatch.json()["error"]["code"] == "WECHAT_IDENTITY_MISMATCH"
+    assert c.get(endpoint, headers=auth("outsider")).status_code == 404

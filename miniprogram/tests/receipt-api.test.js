@@ -4,34 +4,52 @@ const fs=require('node:fs')
 const vm=require('node:vm')
 const path=require('node:path')
 
+function app() {
+  return { globalData: { cloudEnvId: 'test-env', cloudService: 'travel-split-api' } }
+}
+
 test('receipt upload refreshes expired JWT once and keeps attachment-only mode and file',async()=>{
  const uploads=[],reads=[],storage={access_token:'old',refresh_token:'refresh'};const module={exports:{}}
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services/api.js'),'utf8'),{
-  getApp:()=>({globalData:{apiBaseUrl:'https://backend.example'}}),module,exports:module.exports,
+  getApp:app,module,exports:module.exports,
   require:()=>({isLocalTrip:()=>false}),console,Promise,
   wx:{getStorageSync:k=>storage[k],setStorageSync:(k,v)=>storage[k]=v,
-   uploadFile:o=>{uploads.push(o);o.success({statusCode:uploads.length===1?401:202,data:JSON.stringify(uploads.length===1?{error:{code:'TOKEN_EXPIRED'}}:{data:{id:'saved-job'}})})},
-   request:o=>{reads.push(o);o.success({statusCode:200,data:{data:o.url.endsWith('/auth/refresh')?{access_token:'fresh',refresh_token:'next'}:{status:'available',url:'https://private.example/short'}}})}},
+   cloud:{
+    uploadFile:o=>{uploads.push(o);o.success({fileID:'cloud://test-env.bucket/receipts/inbox/saved.jpg'})},
+    callContainer:o=>{reads.push(o);if(o.path.endsWith('/auth/refresh'))return o.success({statusCode:200,data:{data:{access_token:'fresh',refresh_token:'next'}}});if(o.header.Authorization==='Bearer old')return o.success({statusCode:401,data:{error:{code:'TOKEN_EXPIRED',message:'expired'}}});if(o.path.endsWith('/receipt'))return o.success({statusCode:200,data:{data:{status:'available',file_id:'cloud://test-env.bucket/receipts/view/a/img.jpg'}}});o.success({statusCode:202,data:{data:{id:'saved-job'}}})}
+   }},
  })
  const api=module.exports
  assert.equal((await api.uploadReceipt('trip','local-original.jpg',{recognize:false})).id,'saved-job')
- assert.equal(uploads.length,2);assert.equal(uploads[0].header.Authorization,'Bearer old');assert.equal(uploads[1].header.Authorization,'Bearer fresh')
- assert.ok(uploads.every(o=>o.filePath==='local-original.jpg'&&o.formData.recognize==='false'))
+ assert.equal(uploads.length,1)
+ assert.match(uploads[0].cloudPath,/^receipts\/inbox\/[0-9a-f-]{36}\.jpg$/)
+ assert.equal(uploads[0].filePath,'local-original.jpg')
+ const posts=reads.filter(o=>o.path==='/v1/receipt-jobs/file')
+ assert.equal(posts.length,2)
+ assert.equal(posts[0].header.Authorization,'Bearer old')
+ assert.equal(posts[1].header.Authorization,'Bearer fresh')
+ assert.equal(posts[1].header['X-WX-SERVICE'],'travel-split-api')
+ assert.equal(posts[1].data.file_id,'cloud://test-env.bucket/receipts/inbox/saved.jpg')
+ assert.equal(posts[1].data.recognize,false)
  assert.equal((await api.getExpenseReceipt('trip','expense')).status,'available')
- assert.equal(reads[1].url,'https://backend.example/v1/trips/trip/expenses/expense/receipt')
- assert.equal(reads[1].header.Authorization,'Bearer fresh')
 })
 
-test('original download uses the existing backend JWT, reports progress and refreshes once',async()=>{
- const files=[],progress=[],storage={access_token:'old',refresh_token:'refresh'},module={exports:{}}
+test('original download uses a member fileID and reports progress',async()=>{
+ const files=[],progress=[],reads=[],storage={access_token:'fresh',refresh_token:'refresh'},module={exports:{}}
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services/api.js'),'utf8'),{
-  getApp:()=>({globalData:{apiBaseUrl:'https://backend.example'}}),module,exports:module.exports,require:()=>({}),console,Promise,
+  getApp:app,module,exports:module.exports,require:()=>({}),console,Promise,
   wx:{getStorageSync:k=>storage[k],setStorageSync:(k,v)=>storage[k]=v,
-   request:o=>o.success({statusCode:200,data:{data:{access_token:'fresh',refresh_token:'next'}}}),
-   downloadFile:o=>{files.push(o);o.success({statusCode:files.length===1?401:200,tempFilePath:'/tmp/original.png'});return {onProgressUpdate:cb=>cb({progress:50})}}},
+   cloud:{
+    callContainer:o=>{reads.push(o);o.success({statusCode:200,data:{data:{status:'available',file_id:'cloud://test-env.bucket/receipts/view/openid/image.jpg'}}})},
+    downloadFile:o=>{files.push(o);o.success({tempFilePath:'/tmp/original.png'});return {onProgressUpdate:cb=>cb({progress:50})}}
+   }},
  })
  assert.equal(await module.exports.downloadExpenseReceipt('t','e',p=>progress.push(p.progress)),'/tmp/original.png')
- assert.equal(files.length,2);assert.equal(files[0].header.Authorization,'Bearer old');assert.equal(files[1].header.Authorization,'Bearer fresh');assert.equal(files[1].url,'https://backend.example/v1/trips/t/expenses/e/receipt/file');assert.equal(files[1].timeout,120000);assert.ok(progress.includes(50))
+ assert.equal(reads[0].path,'/v1/trips/t/expenses/e/receipt')
+ assert.equal(reads[0].header.Authorization,'Bearer fresh')
+ assert.equal(files.length,1)
+ assert.equal(files[0].fileID,'cloud://test-env.bucket/receipts/view/openid/image.jpg')
+ assert.ok(progress.includes(50))
 })
 
 test('login clears preview cache on an account change, not on token refresh for the same account',async()=>{
@@ -39,10 +57,10 @@ test('login clears preview cache on an account change, not on token refresh for 
  let account='b'
  const token=()=> 'header.'+Buffer.from(JSON.stringify({sub:account})).toString('base64url')+'.signature'
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services/api.js'),'utf8'),{
-  getApp:()=>({globalData:{apiBaseUrl:'https://backend.example'}}),module,exports:module.exports,console,Promise,
+  getApp:app,module,exports:module.exports,console,Promise,
   require:name=>name.includes('offline-trips')?{setAccount:id=>values['travel:v2:account']=id}:{forAccount:id=>cleared.push(id)},
   wx:{getStorageSync:k=>values[k],setStorageSync:(k,v)=>values[k]=v,base64ToArrayBuffer:s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,
-   request:o=>o.success({statusCode:200,data:{data:{access_token:token(),refresh_token:'next'}}})},
+   cloud:{callContainer:o=>o.success({statusCode:200,data:{data:{access_token:token(),refresh_token:'next'}}})}},
  })
  await module.exports.login();await module.exports.login();assert.deepEqual(cleared,['b']);assert.equal(values['travel:v2:account'],'b')
 })

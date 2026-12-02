@@ -1,6 +1,7 @@
 """Private CloudBase PG Storage; service credentials never leave the backend."""
 
 import os
+import re
 from urllib.parse import quote, urljoin, urlparse
 
 import httpx
@@ -10,12 +11,39 @@ class ReceiptStorageError(Exception):
     pass
 
 
+class StorageFileIdPrefixUnset(ReceiptStorageError):
+    pass
+
+
+# cloud://<env>[.<bucket>]/receipts/inbox/<uuid v4>.jpg|jpeg|png
+_INBOX_FILE_ID = re.compile(
+    r"^cloud://(?P<host>[A-Za-z0-9][A-Za-z0-9_.-]{0,120})/receipts/inbox/"
+    r"(?P<name>[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
+    r"\.(?P<ext>jpg|jpeg|png)$"
+)
+
+
+def inbox_object_path(file_id: str, env_id: str) -> str:
+    """Accept only an inbox object in this environment. Return its storage path."""
+    match = _INBOX_FILE_ID.match(file_id)
+    if match is None:
+        raise ReceiptStorageError("invalid receipt file id")
+    host = match.group("host")
+    if host != env_id and not host.startswith(env_id + "."):
+        raise ReceiptStorageError("receipt file id is for another environment")
+    return f"receipts/inbox/{match.group('name')}.{match.group('ext')}"
+
+
 class ReceiptStorage:
     def __init__(
         self, env_id: str, api_key: str, *, client: httpx.AsyncClient | None = None
     ):
         self.origin = f"https://{env_id}.api.tcloudbasegateway.com"
+        self.env_id = env_id
         self._api_key = api_key
+        self.file_id_prefix = (
+            os.getenv("CLOUDBASE_STORAGE_FILE_ID_PREFIX", "").strip().rstrip("/")
+        )
         self._client = client
         self._owns_client = client is None
 
@@ -116,6 +144,55 @@ class ReceiptStorage:
                 "Receipt storage returned an invalid URL"
             ) from exc
         return url
+
+    def _object_url_path(self, object_path: str) -> str:
+        return "/v1/storages/object/" + quote(object_path, safe="/")
+
+    async def read_inbox(self, file_id: str) -> bytes:
+        path = inbox_object_path(file_id, self.env_id)
+        if self.file_id_prefix and not file_id.startswith(self.file_id_prefix + "/"):
+            raise ReceiptStorageError("receipt file id is for another environment")
+        response = await self._request(
+            "GET", self._object_url_path(path), missing_ok=True
+        )
+        if response.status_code == 404:
+            raise FileNotFoundError("Receipt upload is missing")
+        data = response.content
+        if not data or len(data) > 5_000_000:
+            raise ReceiptStorageError("Receipt image size is invalid")
+        return data
+
+    async def delete_inbox(self, file_id: str) -> None:
+        path = inbox_object_path(file_id, self.env_id)
+        await self._request("DELETE", self._object_url_path(path), missing_ok=True)
+
+    async def publish_member_read(
+        self, openid: str, image_id: str, extension: str, image: bytes
+    ) -> str:
+        """Copy bytes to receipts/view/<openid>/ so that member's cloud rules can read them."""
+        if not self.file_id_prefix:
+            raise StorageFileIdPrefixUnset("STORAGE_FILE_ID_PREFIX_UNSET")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", openid):
+            raise ReceiptStorageError("invalid viewer id")
+        if not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            image_id,
+        ):
+            raise ReceiptStorageError("invalid image id")
+        if extension not in {"jpg", "png"}:
+            raise ReceiptStorageError("invalid image extension")
+        key = f"view/{openid}/{image_id}.{extension}"
+        await self._request(
+            "POST",
+            self._path(key),
+            content=image,
+            headers={
+                "Content-Type": "image/png" if extension == "png" else "image/jpeg",
+                "x-upsert": "true",
+                "Cache-Control": "no-store",
+            },
+        )
+        return f"{self.file_id_prefix}/receipts/{key}"
 
     async def delete(self, key: str):
         await self._request("DELETE", self._path(key), missing_ok=True)
