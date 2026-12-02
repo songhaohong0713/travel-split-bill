@@ -66,6 +66,37 @@ def test_same_idempotency_key_creates_one_expense(client: TestClient) -> None:
     assert len(listed.json()["data"]) == 1
 
 
+def test_same_idempotency_key_with_a_different_body_conflicts(client: TestClient) -> None:
+    trip_id = create_trip(client, "owner-a")
+    headers = {
+        **auth("owner-a"),
+        "Idempotency-Key": "4d7ccd23-cd86-45f8-b11f-d522d0a5ece5",
+    }
+    first = client.post(
+        f"/v1/trips/{trip_id}/expenses",
+        headers=headers,
+        json={"occurred_at": "2026-08-15", "payload": payload(note="抹茶")},
+    )
+    second = client.post(
+        f"/v1/trips/{trip_id}/expenses",
+        headers=headers,
+        json={"occurred_at": "2026-08-15", "payload": payload(note="拿铁")},
+    )
+    listed = client.get(f"/v1/trips/{trip_id}/expenses", headers=auth("owner-a"))
+
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert second.json()["error"] == {
+        "code": "IDEMPOTENCY_KEY_REUSED",
+        "message": "上一次已保存",
+        "expense_id": first.json()["data"]["id"],
+        "occurred_at": "2026-08-15",
+        "revision": 1,
+    }
+    assert len(listed.json()["data"]) == 1
+    assert listed.json()["data"][0]["payload"]["note"] == "抹茶"
+
+
 def test_trip_list_only_returns_current_owners_trips(client: TestClient) -> None:
     first_trip_id = create_trip(client, "owner-a")
     create_trip(client, "owner-b")

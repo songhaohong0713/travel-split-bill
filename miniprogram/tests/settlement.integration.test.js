@@ -29,6 +29,15 @@ test("settlement maps stable ids to me and a nickname without changing ids", asy
   assert.equal(transfer.from_participant_id, "peer-secret-id")
 })
 
+test("settlement page does not offer a public share link", () => {
+  const wxml = fs.readFileSync(path.join(__dirname, "..", "pages", "settlement", "index.wxml"), "utf8")
+  const source = fs.readFileSync(path.join(__dirname, "..", "pages", "settlement", "index.js"), "utf8")
+  assert.equal(wxml.includes("创建并复制链接"), false)
+  assert.equal(wxml.includes("share-section"), false)
+  assert.equal(source.includes("publicShareUrl"), false)
+  assert.equal(source.includes("createShareLink"), false)
+})
+
 test("settlement falls back to a friendly companion label", () => {
   const { helpers } = loadPage({})
   const groups = helpers.displayGroups({ transfers: [{ from_participant_id: "hidden-a", to_participant_id: "hidden-b", amount: { amount: "10", currency: "CNY" } }] }, { "hidden-a": "我" })

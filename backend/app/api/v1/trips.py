@@ -837,6 +837,32 @@ async def expense_page(
     }
 
 
+def _same_stored_expense(stored: dict[str, Any], body: CreateExpenseRequest) -> bool:
+    data = stored.get("data")
+    return (
+        isinstance(data, dict)
+        and data.get("occurred_at") == body.occurred_at.isoformat()
+        and data.get("payload") == body.payload
+    )
+
+
+def _replay_expense(stored: dict[str, Any], body: CreateExpenseRequest) -> JSONResponse:
+    """Same key and same body returns the original expense. A different body conflicts."""
+    if _same_stored_expense(stored, body):
+        return JSONResponse(status_code=status.HTTP_201_CREATED, content=stored)
+    data = stored.get("data") if isinstance(stored.get("data"), dict) else {}
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "IDEMPOTENCY_KEY_REUSED",
+            "message": "上一次已保存",
+            "expense_id": data.get("id"),
+            "occurred_at": data.get("occurred_at"),
+            "revision": data.get("revision"),
+        },
+    )
+
+
 @router.post("/trips/{trip_id}/expenses", status_code=status.HTTP_201_CREATED)
 async def create_expense(
     trip_id: str,
@@ -898,8 +924,21 @@ async def create_expense(
             raise _cloudbase_error(exc) from exc
         if not isinstance(result, dict) or result.get("not_found"):
             raise _not_found()
-        persisted = result.get("response", response)
-        return JSONResponse(status_code=status.HTTP_201_CREATED, content=persisted)
+        persisted = result.get("response")
+        if result.get("replayed"):
+            if not isinstance(persisted, dict):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail={
+                        "code": "DATABASE_UNAVAILABLE",
+                        "message": "CloudBase PostgreSQL is unavailable",
+                    },
+                )
+            return _replay_expense(persisted, body)
+        return JSONResponse(
+            status_code=status.HTTP_201_CREATED,
+            content=persisted if isinstance(persisted, dict) else response,
+        )
 
     require_trip_member(session, trip_id, user_id)
     existing = session.scalar(
@@ -909,9 +948,7 @@ async def create_expense(
         )
     )
     if existing is not None:
-        return JSONResponse(
-            status_code=existing.status_code, content=json.loads(existing.response_json)
-        )
+        return _replay_expense(json.loads(existing.response_json), body)
     expense = ExpenseRecord(
         trip_id=trip_id,
         owner_id=user_id,

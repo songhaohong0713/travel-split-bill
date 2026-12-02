@@ -27,20 +27,7 @@
 
   <view class="publish-section">
     <text class="section-title">确认并发布</text>
-    <text class="section-note">发布后可生成一条分享链接，方便同行人查看。</text>
+    <text class="section-note">发布后，这份结算安排会固定下来。</text>
     <button class="publish-button" bindtap="publish" loading="{{publishing}}" disabled="{{published || publishing}}">{{published ? "已发布结算版本" : "发布结算版本"}}</button>
-  </view>
-
-  <view class="share-section">
-    <view class="share-heading"><text class="section-title">分享结算单</text><text wx:if="{{!published}}" class="share-status">发布后可用</text></view>
-    <text class="field-label">链接有效期</text>
-    <picker range="{{expiryDays}}" value="{{expiryIndex}}" bindchange="onExpiryChange"><view class="expiry-picker">{{expiryDays[expiryIndex]}} 天<text>⌄</text></view></picker>
-    <button class="share-button" bindtap="share" loading="{{sharing}}" disabled="{{!published || sharing}}">创建并复制链接</button>
-    <view wx:if="{{shareUrl}}" class="link-result">
-      <text class="field-label">链接已复制</text>
-      <text class="share-url" selectable="true">{{shareUrl}}</text>
-      <text class="expires">有效至 {{shareExpiresAt}}</text>
-      <button class="copy-button" bindtap="copyShareLink">再次复制</button>
-    </view>
   </view>
 </view>
