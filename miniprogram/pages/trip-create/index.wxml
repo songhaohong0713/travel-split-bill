@@ -4,6 +4,7 @@
     <view class="field"><text class="field-label">旅行名称（必填）</text><input class="input" value="{{name}}" maxlength="120" placeholder="例如：东京周末" bindinput="onName"/></view>
     <view class="field"><text class="field-label">出行日期（可选）</text><calendar-picker mode="range" start="{{startDate}}" end="{{endDate}}" bindselect="onDates"/><text class="muted block hint">用来判断进行中的旅行，可稍后补填</text></view>
     <view class="field"><text class="field-label">结算币种</text><view class="input row" bindtap="openCurrency"><text>{{currency==='CNY' ? '人民币 CNY' : currency}}</text><text class="muted">⌄</text></view></view>
+    <view class="field"><text class="field-label">结清节奏</text><view class="cadence row"><view class="cadence-option {{cadence==='daily' ? 'on' : ''}}" data-cadence="daily" bindtap="chooseCadence"><text class="block cadence-name">每天结</text><text class="muted block">前一天的账第二天就能结清</text></view><view class="cadence-option {{cadence==='trip' ? 'on' : ''}}" data-cadence="trip" bindtap="chooseCadence"><text class="block cadence-name">整趟结</text><text class="muted block">旅行结束后一次结清</text></view></view><text wx:if="{{cadence==='trip' && !endDate}}" class="muted block hint">整趟结需要先选好结束日期</text><text class="muted block hint">创建后可在旅行设置里修改</text></view>
     <view class="invite-hint"><text class="section-title block">＋ 创建后邀请同行人</text><text class="block">发到微信聊天，对方点开就能加入</text></view>
     <text wx:if="{{error}}" class="error">{{error}}</text>
   </view>
