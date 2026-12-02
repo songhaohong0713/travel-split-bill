@@ -1,0 +1,14 @@
+{
+  "receipts/inbox/*": {
+    "read": false,
+    "write": "auth.openid != null"
+  },
+  "receipts/view/{openid}/*": {
+    "read": "auth.openid == openid",
+    "write": false
+  },
+  "receipts/*": {
+    "read": false,
+    "write": false
+  }
+}

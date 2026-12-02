@@ -1,4 +1,5 @@
 import logging
+import re
 from io import BytesIO
 from typing import Annotated, Any, Protocol, cast
 from uuid import uuid4
@@ -16,11 +17,13 @@ from fastapi import (
     status,
 )
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, Field
 
 from app.api.dependencies import CurrentUser, DbSession
+from app.api.v1.auth import _hash
 from app.api.v1.trips import _not_found
 from app.core.receipt_files import discard_failed_upload, image_for_job, storage_error
-from app.db.models import ReceiptImage, ReceiptJob
+from app.db.models import ReceiptImage, ReceiptJob, User
 from app.providers.cloudbase_pg import (
     CloudBasePgClient,
     CloudBasePgConfigurationError,
@@ -28,7 +31,7 @@ from app.providers.cloudbase_pg import (
     CloudBasePgUnavailable,
 )
 from app.providers.deepseek_receipt_ai import DeepSeekReceiptAiError
-from app.providers.receipt_storage import ReceiptStorageError
+from app.providers.receipt_storage import ReceiptStorageError, StorageFileIdPrefixUnset
 
 router = APIRouter(prefix="/v1", tags=["uploads"])
 logger = logging.getLogger(__name__)
@@ -52,25 +55,17 @@ def _cloudbase_error(exc: Exception) -> HTTPException:
     )
 
 
-@router.post("/receipt-jobs", status_code=status.HTTP_202_ACCEPTED)
-async def create_receipt_job(
-    trip_id: Annotated[str, Form()],
-    file: Annotated[UploadFile, File()],
-    http_request: Request,
-    background_tasks: BackgroundTasks,
-    session: DbSession,
-    user_id: CurrentUser,
-    recognize: Annotated[bool, Form()] = True,
-) -> dict[str, object]:
-    if file.content_type not in {"image/jpeg", "image/png", "application/octet-stream"}:
-        raise HTTPException(
-            status_code=400,
-            detail={
-                "code": "INVALID_RECEIPT_IMAGE",
-                "message": "请选择 JPEG 或 PNG 小票图片",
-            },
-        )
-    image_bytes = await file.read(5_000_001)
+def _invalid_image() -> HTTPException:
+    return HTTPException(
+        400,
+        detail={
+            "code": "INVALID_RECEIPT_IMAGE",
+            "message": "请上传有效的 JPEG 或 PNG 小票图片",
+        },
+    )
+
+
+def _validated_receipt(image_bytes: bytes, recognize: bool) -> tuple[str, bytes]:
     if not image_bytes or len(image_bytes) > 5_000_000:
         raise HTTPException(
             status_code=400,
@@ -103,13 +98,97 @@ async def create_receipt_job(
         ValueError,
         Image.DecompressionBombError,
     ) as exc:
-        raise HTTPException(
-            400,
-            detail={
-                "code": "INVALID_RECEIPT_IMAGE",
-                "message": "请上传有效的 JPEG 或 PNG 小票图片",
-            },
-        ) from exc
+        raise _invalid_image() from exc
+    return content_type, ocr_bytes
+
+
+class ReceiptFileRequest(BaseModel):
+    trip_id: str = Field(min_length=1, max_length=36)
+    file_id: str = Field(min_length=1, max_length=512)
+    recognize: bool = True
+
+
+@router.post("/receipt-jobs", status_code=status.HTTP_202_ACCEPTED)
+async def create_receipt_job(
+    trip_id: Annotated[str, Form()],
+    file: Annotated[UploadFile, File()],
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    session: DbSession,
+    user_id: CurrentUser,
+    recognize: Annotated[bool, Form()] = True,
+) -> dict[str, object]:
+    if file.content_type not in {"image/jpeg", "image/png", "application/octet-stream"}:
+        raise _invalid_image()
+    image_bytes = await file.read(5_000_001)
+    content_type, ocr_bytes = _validated_receipt(image_bytes, recognize)
+    return await _queue_receipt(
+        trip_id,
+        image_bytes,
+        content_type,
+        ocr_bytes,
+        recognize,
+        http_request,
+        background_tasks,
+        session,
+        user_id,
+    )
+
+
+@router.post("/receipt-jobs/file", status_code=status.HTTP_202_ACCEPTED)
+async def create_receipt_job_from_file(
+    body: ReceiptFileRequest,
+    http_request: Request,
+    background_tasks: BackgroundTasks,
+    session: DbSession,
+    user_id: CurrentUser,
+) -> dict[str, object]:
+    storage = getattr(http_request.app.state, "receipt_storage", None)
+    if storage is None:
+        raise storage_error()
+    try:
+        try:
+            image_bytes = await storage.read_inbox(body.file_id)
+        except FileNotFoundError as exc:
+            raise _invalid_image() from exc
+        except ReceiptStorageError as exc:
+            raise HTTPException(
+                400,
+                detail={
+                    "code": "INVALID_RECEIPT_FILE",
+                    "message": "请重新选择小票图片",
+                },
+            ) from exc
+        content_type, ocr_bytes = _validated_receipt(image_bytes, body.recognize)
+        return await _queue_receipt(
+            body.trip_id,
+            image_bytes,
+            content_type,
+            ocr_bytes,
+            body.recognize,
+            http_request,
+            background_tasks,
+            session,
+            user_id,
+        )
+    finally:
+        try:
+            await storage.delete_inbox(body.file_id)
+        except (ReceiptStorageError, FileNotFoundError):
+            logger.warning("receipt_inbox_delete_failed")
+
+
+async def _queue_receipt(
+    trip_id,
+    image_bytes,
+    content_type,
+    ocr_bytes,
+    recognize,
+    http_request,
+    background_tasks,
+    session,
+    user_id,
+) -> dict[str, object]:
     storage = getattr(http_request.app.state, "receipt_storage", None)
     if storage is None:
         raise storage_error()
@@ -254,6 +333,49 @@ async def _expense_receipt_image(trip_id, expense_id, request, session, user_id)
     return image, "available"
 
 
+async def _matched_openid(request: Request, session, user_id: str) -> str | None:
+    """Bind callContainer's x-wx-openid to the JWT user. Absent header keeps the old URL response."""
+    raw = request.headers.get("x-wx-openid")
+    if raw is None or raw == "":
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", raw):
+        raise HTTPException(
+            400,
+            detail={"code": "INVALID_WECHAT_OPENID", "message": "微信身份无效"},
+        )
+    cloud = _cloudbase(request)
+    if cloud is not None:
+        try:
+            rows = await cloud.request(
+                "GET",
+                "/users",
+                params={
+                    "id": f"eq.{user_id}",
+                    "select": "wechat_openid_hash",
+                    "limit": "1",
+                },
+            )
+        except (
+            CloudBasePgConfigurationError,
+            CloudBasePgRequestError,
+            CloudBasePgUnavailable,
+        ) as exc:
+            raise _cloudbase_error(exc) from exc
+        stored = rows[0].get("wechat_openid_hash") if rows else None
+    else:
+        user = session.get(User, user_id)
+        stored = user.wechat_openid_hash if user is not None else None
+    if stored != _hash(raw):
+        raise HTTPException(
+            403,
+            detail={
+                "code": "WECHAT_IDENTITY_MISMATCH",
+                "message": "登录身份与微信账号不一致",
+            },
+        )
+    return raw
+
+
 @router.get("/trips/{trip_id}/expenses/{expense_id}/receipt")
 async def get_expense_receipt(
     trip_id: str,
@@ -275,13 +397,27 @@ async def get_expense_receipt(
             raise storage_error()
         if not await storage.exists(image["object_key"]):
             return {"data": {"status": "missing"}}
-        return {
-            "data": {
-                "status": "available",
-                "url": await storage.signed_url(image["object_key"]),
-                "expires_in": 300,
-            }
+        payload: dict[str, object] = {
+            "status": "available",
+            "url": await storage.signed_url(image["object_key"]),
+            "expires_in": 300,
         }
+        openid = await _matched_openid(request, session, user_id)
+        if openid:
+            content, content_type = await storage.download(image["object_key"])
+            extension = "png" if content_type == "image/png" else "jpg"
+            payload["file_id"] = await storage.publish_member_read(
+                openid, str(image["id"]), extension, content
+            )
+        return {"data": payload}
+    except StorageFileIdPrefixUnset as exc:
+        raise HTTPException(
+            503,
+            detail={
+                "code": "STORAGE_FILE_ID_PREFIX_UNSET",
+                "message": "云存储 fileID 前缀未配置，暂时无法打开原图",
+            },
+        ) from exc
     except ReceiptStorageError as exc:
         raise storage_error() from exc
     except (
