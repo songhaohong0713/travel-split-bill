@@ -209,3 +209,9 @@ test('switching accounts while the permission request is pending never opens the
  const keys=[];const page=pageHarness({createExpense:async(t,d,p,key)=>{keys.push(key);if(keys.length===1)throw Error('timeout');return {}}});
  await page.save();await page.save();assert.ok(keys[0]);assert.equal(keys[0],keys[1]);
  });
+ test('a reused idempotency key opens the expense already saved',async()=>{
+ const page=pageHarness({createExpense:async()=>{throw {code:'IDEMPOTENCY_KEY_REUSED',expense_id:'exp-1',occurred_at:'2026-10-26',statusCode:409}}});
+ page.draftKey='kept-key';global.wx.showToast=({title})=>{page.toast=title};global.wx.redirectTo=o=>{page.redirect=o.url};
+ await page.save();assert.equal(page.toast,'上一次已保存');assert.equal(page.draftKey,null);assert.equal(page.data.error,'');
+ assert.equal(page.redirect,'/pages/expense/index?tripId=t&expenseId=exp-1&date=2026-10-26&name='+encodeURIComponent('东京'));
+ });
