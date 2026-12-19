@@ -22,13 +22,25 @@ WITH CHECK (
 );
 
 -- A member may download only the view copy stored under their own uid.
--- Confirm in the console that auth.uid() is the WeChat openid for this env.
+-- CloudBase documents auth.uid() as text (JWT sub), unlike Supabase uuid.
+-- Cast to text so a uuid-returning env cannot abort this migration.
+-- Still confirm on the live database that auth.uid() equals the WeChat openid:
+--   SELECT pg_typeof(auth.uid()), auth.uid();
 CREATE POLICY receipt_share_view_select ON storage.objects
 FOR SELECT TO authenticated
 USING (
   bucket_id = 'receipt-share'
   AND (storage.foldername(name))[1] = 'view'
-  AND (storage.foldername(name))[2] = auth.uid()
+  AND (storage.foldername(name))[2] = auth.uid()::text
+);
+
+-- The uploader may delete only their own inbox object after a failed handoff.
+CREATE POLICY receipt_share_inbox_delete ON storage.objects
+FOR DELETE TO authenticated
+USING (
+  bucket_id = 'receipt-share'
+  AND (storage.foldername(name))[1] = 'inbox'
+  AND owner_id = auth.uid()::text
 );
 
 CREATE TABLE public.receipt_view_copies (

@@ -158,7 +158,7 @@ async function uploadReceipt(tripId, filePath, options = {}) {
   try {
     return await request("/v1/receipt-jobs/file", { method: "POST", data: { trip_id: tripId, file_id: fileID, recognize: options.recognize !== false } })
   } catch (error) {
-    if (wx.cloud && wx.cloud.deleteFile) wx.cloud.deleteFile({ fileList: [fileID] })
+    if (wx.cloud && wx.cloud.deleteFile) wx.cloud.deleteFile({ fileList: [fileID], fail() {} })
     if (error.statusCode === 401 && !options.authRetried) {
       await ensureAuthenticated(true)
       return uploadReceipt(tripId, filePath, { ...options, authRetried: true })

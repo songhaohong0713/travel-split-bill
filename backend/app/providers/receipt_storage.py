@@ -224,17 +224,26 @@ class ReceiptStorage:
         )
 
     async def list_inbox(self) -> list[dict]:
-        response = await self._request(
-            "POST",
-            f"/v1/storages/object/list/{SHARE_BUCKET}",
-            json={"prefix": "inbox/", "limit": 100, "offset": 0},
-        )
-        data = response.json()
-        if isinstance(data, list):
-            return [row for row in data if isinstance(row, dict)]
-        if isinstance(data, dict) and isinstance(data.get("data"), list):
-            return [row for row in data["data"] if isinstance(row, dict)]
-        return []
+        rows: list[dict] = []
+        offset = 0
+        while offset <= 5000:
+            response = await self._request(
+                "POST",
+                f"/v1/storages/object/list/{SHARE_BUCKET}",
+                json={"prefix": "inbox/", "limit": 100, "offset": offset},
+            )
+            data = response.json()
+            if isinstance(data, list):
+                page = [row for row in data if isinstance(row, dict)]
+            elif isinstance(data, dict) and isinstance(data.get("data"), list):
+                page = [row for row in data["data"] if isinstance(row, dict)]
+            else:
+                page = []
+            rows.extend(page)
+            if len(page) < 100:
+                break
+            offset += 100
+        return rows
 
     async def delete(self, key: str):
         if key.startswith(SHARE_PREFIX):

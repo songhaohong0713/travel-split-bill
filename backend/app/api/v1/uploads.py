@@ -423,6 +423,27 @@ async def get_expense_receipt(
         raise _cloudbase_error(exc) from exc
 
 
+async def _receipt_image_exists(request, session, image_id: str) -> bool:
+    cloud = _cloudbase(request)
+    if cloud is not None:
+        try:
+            rows = await cloud.request(
+                "GET",
+                "/receipt_images",
+                params={"id": f"eq.{image_id}", "select": "id", "limit": "1"},
+            )
+        except (
+            CloudBasePgConfigurationError,
+            CloudBasePgRequestError,
+            CloudBasePgUnavailable,
+        ) as exc:
+            raise _cloudbase_error(exc) from exc
+        return bool(rows)
+    from app.db.models import ReceiptImage
+
+    return session.get(ReceiptImage, image_id) is not None
+
+
 async def _remember_view_copy(request, session, image_id: str, object_key: str) -> None:
     cloud = _cloudbase(request)
     if cloud is not None:
@@ -432,9 +453,11 @@ async def _remember_view_copy(request, session, image_id: str, object_key: str) 
                 "/receipt_view_copies",
                 payload={"object_key": object_key, "image_id": image_id},
             )
-        except CloudBasePgRequestError:
-            # A repeated preview hits the primary key. The copy is already recorded.
-            return
+        except CloudBasePgRequestError as exc:
+            # Only a duplicate primary key means the copy is already recorded.
+            if exc.status_code == 409:
+                return
+            raise _cloudbase_error(exc) from exc
         except (CloudBasePgConfigurationError, CloudBasePgUnavailable) as exc:
             raise _cloudbase_error(exc) from exc
         return
@@ -482,17 +505,20 @@ async def preview_expense_receipt(
         name = storage.view_object_name(openid, str(image["id"]), extension)
         object_key = "receipt-share/" + name
         if await storage.shared_exists(name):
+            file_id = f"{storage.file_id_prefix}/receipt-share/{name}"
+        else:
+            content, _content_type = await storage.download(image["object_key"])
+            file_id = await storage.publish_member_read(
+                openid, str(image["id"]), extension, content
+            )
+        try:
             await _remember_view_copy(request, session, str(image["id"]), object_key)
-            return {
-                "data": {
-                    "file_id": f"{storage.file_id_prefix}/receipt-share/{name}"
-                }
-            }
-        content, _content_type = await storage.download(image["object_key"])
-        file_id = await storage.publish_member_read(
-            openid, str(image["id"]), extension, content
-        )
-        await _remember_view_copy(request, session, str(image["id"]), object_key)
+        except Exception:
+            await storage.delete_shared(name)
+            raise
+        if not await _receipt_image_exists(request, session, str(image["id"])):
+            await storage.delete_shared(name)
+            raise _missing_receipt()
         return {"data": {"file_id": file_id}}
     except StorageFileIdPrefixUnset as exc:
         raise HTTPException(
