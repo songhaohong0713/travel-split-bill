@@ -200,6 +200,12 @@ class ReceiptJob(Base):
     error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
+class ReceiptViewCopy(Base):
+    __tablename__ = "receipt_view_copies"
+    object_key: Mapped[str] = mapped_column(String(255), primary_key=True)
+    image_id: Mapped[str] = mapped_column(String(36), index=True)
+
+
 class ReceiptCleanup(Base):
     __tablename__ = "receipt_cleanup"
     # No trip FK: cleanup survives deletion of the trip and its image metadata.

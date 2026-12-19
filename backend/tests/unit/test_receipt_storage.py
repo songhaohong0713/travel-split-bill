@@ -97,14 +97,18 @@ async def test_authenticated_download_preserves_bytes_and_rejects_missing_or_inv
 def test_inbox_file_id_must_stay_in_this_environment():
     name = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     assert (
-        inbox_object_path(f"cloud://test-env.bucket/receipts/inbox/{name}.jpg", "test-env")
-        == f"receipts/inbox/{name}.jpg"
+        inbox_object_path(
+            f"cloud://test-env.bucket/receipt-share/inbox/{name}.jpg", "test-env"
+        )
+        == f"receipt-share/inbox/{name}.jpg"
     )
     with pytest.raises(ReceiptStorageError):
-        inbox_object_path(f"cloud://other-env/receipts/inbox/{name}.jpg", "test-env")
+        inbox_object_path(
+            f"cloud://other-env/receipt-share/inbox/{name}.jpg", "test-env"
+        )
     with pytest.raises(ReceiptStorageError):
         inbox_object_path(
-            f"cloud://test-env.bucket/receipts/view/someone/{name}.jpg", "test-env"
+            f"cloud://test-env.bucket/receipts/inbox/{name}.jpg", "test-env"
         )
 
 
@@ -117,6 +121,9 @@ async def test_member_read_copy_uses_the_configured_file_id_prefix(monkeypatch):
 
     def respond(request):
         seen["path"] = request.url.path
+        seen["method"] = request.method
+        if request.method == "HEAD":
+            return httpx.Response(404)
         seen["upsert"] = request.headers["x-upsert"]
         return httpx.Response(200)
 
@@ -126,11 +133,11 @@ async def test_member_read_copy_uses_the_configured_file_id_prefix(monkeypatch):
             "member-1", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "jpg", b"\xff\xd8"
         )
     assert file_id == (
-        "cloud://test-env.bucket/receipts/view/member-1/"
+        "cloud://test-env.bucket/receipt-share/view/member-1/"
         "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"
     )
     assert seen["path"].endswith(
-        "/receipts/view/member-1/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"
+        "/receipt-share/view/member-1/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg"
     )
     assert seen["upsert"] == "true"
     monkeypatch.delenv("CLOUDBASE_STORAGE_FILE_ID_PREFIX")

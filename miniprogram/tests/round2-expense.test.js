@@ -183,7 +183,7 @@ test('expired temporary file redownloads and replacement invalidates the previou
  const cache=require('../services/receipt-preview-cache');cache.clear();let downloads=0,version='v1',expired=false,shown=[];
  const p=pageHarness({getExpenseReceipt:async()=>({status:'available',file_id:'cloud://private/'+version}),downloadExpenseReceipt:async()=>'/tmp/'+(++downloads)});
  global.wx.getStorageSync=()=> 'a';global.wx.previewImage=o=>shown.push(o.current);global.wx.getImageInfo=o=>expired&&o.src==='/tmp/1'?o.fail({}):o.success({});p.setData({expenseId:'e',receiptJobId:'job',receiptPath:''});
- await p.previewReceipt();await p.previewReceipt();assert.equal(downloads,1);expired=true;await p.previewReceipt();version='v2';await p.previewReceipt();assert.equal(downloads,3);assert.deepEqual(shown,['/tmp/1','/tmp/1','/tmp/2','/tmp/3']);cache.clear();
+ await p.previewReceipt();await p.previewReceipt();assert.equal(downloads,1);expired=true;await p.previewReceipt();p.setData({receiptJobId:'job-2'});await p.previewReceipt();assert.equal(downloads,3);assert.deepEqual(shown,['/tmp/1','/tmp/1','/tmp/2','/tmp/3']);cache.clear();
 });
 
 test('permission denial and account changes cannot display cached private receipts',async()=>{

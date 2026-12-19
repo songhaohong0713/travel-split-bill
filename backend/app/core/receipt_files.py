@@ -6,7 +6,13 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlalchemy import delete, select
 
-from app.db.models import ExpenseRecord, ReceiptCleanup, ReceiptImage, ReceiptJob
+from app.db.models import (
+    ExpenseRecord,
+    ReceiptCleanup,
+    ReceiptImage,
+    ReceiptJob,
+    ReceiptViewCopy,
+)
 from app.providers.cloudbase_pg import CloudBasePgError
 from app.providers.receipt_storage import ReceiptStorageError
 
@@ -89,6 +95,12 @@ def queue_image(session, image):
         and session.get(ReceiptCleanup, image.object_key) is None
     ):
         session.add(ReceiptCleanup(object_key=image.object_key))
+    for copy in session.scalars(
+        select(ReceiptViewCopy).where(ReceiptViewCopy.image_id == image.id)
+    ).all():
+        if session.get(ReceiptCleanup, copy.object_key) is None:
+            session.add(ReceiptCleanup(object_key=copy.object_key))
+        session.delete(copy)
     session.execute(delete(ReceiptJob).where(ReceiptJob.image_id == image.id))
     session.delete(image)
 
@@ -160,8 +172,40 @@ async def drain_cleanup(cloud, session, storage):
         logger.warning("receipt_cleanup_queue_unavailable")
 
 
+async def sweep_inbox(storage, *, max_age_seconds: int = 3600) -> None:
+    """Delete inbox objects the upload request never consumed."""
+    if storage is None or not hasattr(storage, "list_inbox"):
+        return
+    from datetime import UTC, datetime, timedelta
+
+    cutoff = datetime.now(UTC) - timedelta(seconds=max_age_seconds)
+    try:
+        rows = await storage.list_inbox()
+    except ReceiptStorageError:
+        logger.warning("receipt_inbox_list_failed")
+        return
+    for row in rows:
+        name = str(row.get("name") or "")
+        stamp = row.get("created_at") or row.get("updated_at")
+        if not name.startswith("inbox/") or not isinstance(stamp, str):
+            continue
+        try:
+            created = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        if created > cutoff:
+            continue
+        try:
+            await storage.delete_shared(name)
+        except ReceiptStorageError:
+            logger.warning("receipt_inbox_sweep_failed")
+
+
 async def cleanup_after_request(cloud, storage):
     from app.db.session import SessionLocal
 
     with SessionLocal() as session:
         await drain_cleanup(cloud, session, storage)
+    await sweep_inbox(storage)

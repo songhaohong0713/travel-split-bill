@@ -11,10 +11,20 @@ function callBody(data) {
   try { return JSON.parse(data) } catch (_) { return undefined }
 }
 
+function cloudEnvId() {
+  const env = app.globalData.cloudEnvId
+  if (!env || String(env).indexOf("REPLACE_") === 0) {
+    throw { code: "CLOUD_ENV_UNSET", message: "云环境未配置，请先填写环境 ID" }
+  }
+  return env
+}
+
 function rawRequest(path, options = {}) {
   return new Promise((resolve, reject) => {
+    let env
+    try { env = cloudEnvId() } catch (error) { reject(error); return }
     wx.cloud.callContainer({
-      config: { env: app.globalData.cloudEnvId },
+      config: { env },
       path,
       method: options.method || "GET",
       data: options.data,
@@ -144,10 +154,11 @@ function cloudUpload(cloudPath, filePath) {
 async function uploadReceipt(tripId, filePath, options = {}) {
   await ensureAuthenticated()
   const extension = String(filePath || "").toLowerCase().endsWith(".png") ? "png" : "jpg"
-  const fileID = await cloudUpload(`receipts/inbox/${uuid4()}.${extension}`, filePath)
+  const fileID = await cloudUpload(`receipt-share/inbox/${uuid4()}.${extension}`, filePath)
   try {
     return await request("/v1/receipt-jobs/file", { method: "POST", data: { trip_id: tripId, file_id: fileID, recognize: options.recognize !== false } })
   } catch (error) {
+    if (wx.cloud && wx.cloud.deleteFile) wx.cloud.deleteFile({ fileList: [fileID] })
     if (error.statusCode === 401 && !options.authRetried) {
       await ensureAuthenticated(true)
       return uploadReceipt(tripId, filePath, { ...options, authRetried: true })
@@ -159,8 +170,8 @@ async function uploadReceipt(tripId, filePath, options = {}) {
 function getReceiptJob(jobId) { return request(`/v1/receipt-jobs/${jobId}`) }
 function getExpenseReceipt(tripId, expenseId) { return request(`/v1/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}/receipt`) }
 async function downloadExpenseReceipt(tripId, expenseId, onProgress) {
-  const metadata = await getExpenseReceipt(tripId, expenseId)
-  if (!metadata || metadata.status !== "available" || !metadata.file_id) {
+  const metadata = await request(`/v1/trips/${encodeURIComponent(tripId)}/expenses/${encodeURIComponent(expenseId)}/receipt/preview`)
+  if (!metadata || !metadata.file_id) {
     throw { statusCode: 404, code: "RECEIPT_IMAGE_MISSING", message: "原图不存在，请重新上传小票" }
   }
   return new Promise((resolve, reject) => {

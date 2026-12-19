@@ -15,21 +15,21 @@ test('receipt upload refreshes expired JWT once and keeps attachment-only mode a
   require:()=>({isLocalTrip:()=>false}),console,Promise,
   wx:{getStorageSync:k=>storage[k],setStorageSync:(k,v)=>storage[k]=v,
    cloud:{
-    uploadFile:o=>{uploads.push(o);o.success({fileID:'cloud://test-env.bucket/receipts/inbox/saved.jpg'})},
+    uploadFile:o=>{uploads.push(o);o.success({fileID:'cloud://test-env.bucket/receipt-share/inbox/saved.jpg'})},
     callContainer:o=>{reads.push(o);if(o.path.endsWith('/auth/refresh'))return o.success({statusCode:200,data:{data:{access_token:'fresh',refresh_token:'next'}}});if(o.header.Authorization==='Bearer old')return o.success({statusCode:401,data:{error:{code:'TOKEN_EXPIRED',message:'expired'}}});if(o.path.endsWith('/receipt'))return o.success({statusCode:200,data:{data:{status:'available',file_id:'cloud://test-env.bucket/receipts/view/a/img.jpg'}}});o.success({statusCode:202,data:{data:{id:'saved-job'}}})}
    }},
  })
  const api=module.exports
  assert.equal((await api.uploadReceipt('trip','local-original.jpg',{recognize:false})).id,'saved-job')
  assert.equal(uploads.length,1)
- assert.match(uploads[0].cloudPath,/^receipts\/inbox\/[0-9a-f-]{36}\.jpg$/)
+ assert.match(uploads[0].cloudPath,/^receipt-share\/inbox\/[0-9a-f-]{36}\.jpg$/)
  assert.equal(uploads[0].filePath,'local-original.jpg')
  const posts=reads.filter(o=>o.path==='/v1/receipt-jobs/file')
  assert.equal(posts.length,2)
  assert.equal(posts[0].header.Authorization,'Bearer old')
  assert.equal(posts[1].header.Authorization,'Bearer fresh')
  assert.equal(posts[1].header['X-WX-SERVICE'],'travel-split-api')
- assert.equal(posts[1].data.file_id,'cloud://test-env.bucket/receipts/inbox/saved.jpg')
+ assert.equal(posts[1].data.file_id,'cloud://test-env.bucket/receipt-share/inbox/saved.jpg')
  assert.equal(posts[1].data.recognize,false)
  assert.equal((await api.getExpenseReceipt('trip','expense')).status,'available')
 })
@@ -40,15 +40,15 @@ test('original download uses a member fileID and reports progress',async()=>{
   getApp:app,module,exports:module.exports,require:()=>({}),console,Promise,
   wx:{getStorageSync:k=>storage[k],setStorageSync:(k,v)=>storage[k]=v,
    cloud:{
-    callContainer:o=>{reads.push(o);o.success({statusCode:200,data:{data:{status:'available',file_id:'cloud://test-env.bucket/receipts/view/openid/image.jpg'}}})},
+    callContainer:o=>{reads.push(o);o.success({statusCode:200,data:{data:{file_id:'cloud://test-env.bucket/receipt-share/view/openid/image.jpg'}}})},
     downloadFile:o=>{files.push(o);o.success({tempFilePath:'/tmp/original.png'});return {onProgressUpdate:cb=>cb({progress:50})}}
    }},
  })
  assert.equal(await module.exports.downloadExpenseReceipt('t','e',p=>progress.push(p.progress)),'/tmp/original.png')
- assert.equal(reads[0].path,'/v1/trips/t/expenses/e/receipt')
+ assert.equal(reads[0].path,'/v1/trips/t/expenses/e/receipt/preview')
  assert.equal(reads[0].header.Authorization,'Bearer fresh')
  assert.equal(files.length,1)
- assert.equal(files[0].fileID,'cloud://test-env.bucket/receipts/view/openid/image.jpg')
+ assert.equal(files[0].fileID,'cloud://test-env.bucket/receipt-share/view/openid/image.jpg')
  assert.ok(progress.includes(50))
 })
 

@@ -335,7 +335,9 @@ async def _expense_receipt_image(trip_id, expense_id, request, session, user_id)
 
 async def _matched_openid(request: Request, session, user_id: str) -> str | None:
     """Bind callContainer's x-wx-openid to the JWT user. Absent header keeps the old URL response."""
-    raw = request.headers.get("x-wx-openid")
+    # Direct calls send x-wx-openid. A same-subject shared env sends
+    # x-wx-from-openid instead, and leaves x-wx-openid empty.
+    raw = request.headers.get("x-wx-openid") or request.headers.get("x-wx-from-openid")
     if raw is None or raw == "":
         return None
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", raw):
@@ -402,13 +404,6 @@ async def get_expense_receipt(
             "url": await storage.signed_url(image["object_key"]),
             "expires_in": 300,
         }
-        openid = await _matched_openid(request, session, user_id)
-        if openid:
-            content, content_type = await storage.download(image["object_key"])
-            extension = "png" if content_type == "image/png" else "jpg"
-            payload["file_id"] = await storage.publish_member_read(
-                openid, str(image["id"]), extension, content
-            )
         return {"data": payload}
     except StorageFileIdPrefixUnset as exc:
         raise HTTPException(
@@ -418,6 +413,97 @@ async def get_expense_receipt(
                 "message": "云存储 fileID 前缀未配置，暂时无法打开原图",
             },
         ) from exc
+    except ReceiptStorageError as exc:
+        raise storage_error() from exc
+    except (
+        CloudBasePgConfigurationError,
+        CloudBasePgRequestError,
+        CloudBasePgUnavailable,
+    ) as exc:
+        raise _cloudbase_error(exc) from exc
+
+
+async def _remember_view_copy(request, session, image_id: str, object_key: str) -> None:
+    cloud = _cloudbase(request)
+    if cloud is not None:
+        try:
+            await cloud.request(
+                "POST",
+                "/receipt_view_copies",
+                payload={"object_key": object_key, "image_id": image_id},
+            )
+        except CloudBasePgRequestError:
+            # A repeated preview hits the primary key. The copy is already recorded.
+            return
+        except (CloudBasePgConfigurationError, CloudBasePgUnavailable) as exc:
+            raise _cloudbase_error(exc) from exc
+        return
+    from app.db.models import ReceiptViewCopy
+
+    if session.get(ReceiptViewCopy, object_key) is None:
+        session.add(ReceiptViewCopy(object_key=object_key, image_id=image_id))
+        session.commit()
+
+
+@router.get("/trips/{trip_id}/expenses/{expense_id}/receipt/preview")
+async def preview_expense_receipt(
+    trip_id: str,
+    expense_id: str,
+    request: Request,
+    response: Response,
+    session: DbSession,
+    user_id: CurrentUser,
+):
+    """Create the member's view copy only when the original is actually opened."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        image, state = await _expense_receipt_image(
+            trip_id, expense_id, request, session, user_id
+        )
+        openid = await _matched_openid(request, session, user_id)
+        if not openid:
+            raise HTTPException(
+                403,
+                detail={
+                    "code": "WECHAT_IDENTITY_REQUIRED",
+                    "message": "需要微信身份才能打开原图",
+                },
+            )
+        if image is None or state != "available":
+            raise _missing_receipt()
+        storage = getattr(request.app.state, "receipt_storage", None)
+        if storage is None:
+            raise storage_error()
+        if not getattr(storage, "file_id_prefix", ""):
+            raise StorageFileIdPrefixUnset("STORAGE_FILE_ID_PREFIX_UNSET")
+        if not await storage.exists(image["object_key"]):
+            raise _missing_receipt()
+        extension = "png" if str(image["object_key"]).endswith(".png") else "jpg"
+        name = storage.view_object_name(openid, str(image["id"]), extension)
+        object_key = "receipt-share/" + name
+        if await storage.shared_exists(name):
+            await _remember_view_copy(request, session, str(image["id"]), object_key)
+            return {
+                "data": {
+                    "file_id": f"{storage.file_id_prefix}/receipt-share/{name}"
+                }
+            }
+        content, _content_type = await storage.download(image["object_key"])
+        file_id = await storage.publish_member_read(
+            openid, str(image["id"]), extension, content
+        )
+        await _remember_view_copy(request, session, str(image["id"]), object_key)
+        return {"data": {"file_id": file_id}}
+    except StorageFileIdPrefixUnset as exc:
+        raise HTTPException(
+            503,
+            detail={
+                "code": "STORAGE_FILE_ID_PREFIX_UNSET",
+                "message": "云存储 fileID 前缀未配置，暂时无法打开原图",
+            },
+        ) from exc
+    except FileNotFoundError as exc:
+        raise _missing_receipt() from exc
     except ReceiptStorageError as exc:
         raise storage_error() from exc
     except (
