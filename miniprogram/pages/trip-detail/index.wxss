@@ -29,9 +29,10 @@
 .revoke-link{color:var(--status-danger);font-size:var(--font-label)}
 
 .manage-sheet{display:flex;flex-direction:column;max-height:85vh;height:85vh;padding:0;overflow:hidden}
-.manage-sheet .sheet-header{flex-shrink:0;padding:24rpx 40rpx 20rpx;background:var(--bg-surface)}
-.manage-sheet .sheet-body{flex:1;min-height:0;height:0;padding:32rpx 40rpx 80rpx;box-sizing:border-box}
-.manage-sheet .sheet-footer{flex-shrink:0;padding:24rpx 40rpx calc(24rpx + env(safe-area-inset-bottom));background:var(--bg-surface)}
+.manage-sheet .sheet-header{flex:none;padding:24rpx 40rpx 20rpx;background:var(--bg-surface)}
+.manage-sheet .sheet-body{flex:1 1 auto;min-height:0;height:calc(85vh - 96rpx - 156rpx - env(safe-area-inset-bottom));padding:32rpx 40rpx 24rpx;box-sizing:border-box;overflow:hidden}
+.manage-sheet .sheet-footer{flex:none;position:relative;z-index:2;padding:24rpx 40rpx calc(24rpx + env(safe-area-inset-bottom));background:var(--bg-surface);box-shadow:0 -1rpx 0 var(--border-divider)}
+.sheet-body-end{height:48rpx}
 .settings-section{margin-bottom:var(--space-section)}
 .settings-section:last-child{margin-bottom:0}
 .manage-sheet .field{margin:0 0 var(--space-field)}

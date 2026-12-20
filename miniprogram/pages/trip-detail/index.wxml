@@ -13,7 +13,7 @@
   <view wx:if="{{manageOpen}}" class="sheet-cover" bindtap="closeManage">
     <view class="sheet manage-sheet" catchtap="stop">
       <view class="sheet-header"><text class="section-title">旅行设置</text></view>
-      <scroll-view scroll-y class="sheet-body">
+      <scroll-view scroll-y class="sheet-body" enable-flex>
         <view class="settings-section">
           <view wx:if="{{isOwner}}" class="field"><text class="field-label">旅行名称</text><input class="input" value="{{draftName}}" bindinput="onDraftName" maxlength="120"/></view>
           <view class="field"><text class="field-label">结算币种</text><text class="t-body block">{{currency}}</text><text class="muted block">保留账单原结算币种，避免改动历史金额</text></view>
@@ -32,6 +32,7 @@
           <text wx:if="{{managing}}" class="muted block">正在保存，请稍候</text>
           <button wx:if="{{isOwner}}" class="skip danger delete-trip" disabled="{{managing}}" bindtap="deleteManagedTrip">删除这段旅行</button>
         </view>
+        <view class="sheet-body-end"></view>
       </scroll-view>
       <view class="sheet-footer"><button class="primary" bindtap="saveManage" loading="{{managing}}" disabled="{{managing}}">{{managing ? '正在保存…' : '保存设置'}}</button></view>
     </view>
