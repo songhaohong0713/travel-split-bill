@@ -102,7 +102,7 @@ function transferRow(row, { who, current, payments, marks, now }) {
     const currentId = current || (from && from.current && from.id) || (to.current && to.id) || ''
     const status = paymentStatus.transferStatus({ ...row, status: 'marked', mark }, { currentId, names, now })
     view.statusLabel = status.label
-    view.note = status.markedNote
+    view.note = (from && from.current) || to.current ? status.markedNote : `${marker.current ? '你' : marker.name} ${status.markedNote}`.trim()
     view.noteTone = 'muted'
     if (to.current) {
       view.subtitle = status.label

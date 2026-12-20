@@ -32,3 +32,15 @@ test('day cards prefer the viewer transfer that still needs action', () => {
   assert.equal(status.dayStatusLabel(day, { currentId: 'me', names, marks, now }), '等驴确认')
   assert.equal(status.dayStatusLabel(day, { currentId: 'other', names, marks, now }), '鸡已标记付款')
 })
+
+test('backend day status wins over a leftover local mark match', () => {
+  const day = {
+    date: '2026-12-19',
+    status: 'pending',
+    transfers: [
+      { currency: 'CNY', amount: '10.00', from_participant_id: 'me', to_participant_id: 'other', status: 'pending' },
+    ],
+  }
+  const marks = [{ id: 'm1', currency: 'CNY', amount: '10.00', from_participant_id: 'me', to_participant_id: 'other', dates: ['2026-12-19'], marked_at: '2026-12-20T14:20:00', marked_by: 'me' }]
+  assert.equal(status.dayStatusLabel(day, { currentId: 'me', names, marks, now }), '待付款')
+})

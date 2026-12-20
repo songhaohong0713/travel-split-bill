@@ -45,7 +45,7 @@ Page({
    const payments=ledger.payments.filter(p=>(p.allocations || []).some(a=>scope.includes(a.date))).map(p=>({...p,by:labels[p.created_by] || '同行人',time:timeLabel(p.created_at),direction:`${labels[p.from_participant_id] || '同行人'} → ${labels[p.to_participant_id] || '同行人'}`})).reverse()
    const active=payments.filter(p=>!p.revoked_at)
    const transferView=p=>{
-    const mark=(ledger.payer_marks || []).find(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale && m.currency===p.currency && m.from_participant_id===p.from_participant_id && m.to_participant_id===p.to_participant_id && Number(m.amount)===Number(p.amount) && (m.dates || []).length===scope.length && scope.every(d=>(m.dates || []).includes(d)))
+    const mark=(ledger.payer_marks || []).find(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale && m.currency===p.currency && m.from_participant_id===p.from_participant_id && m.to_participant_id===p.to_participant_id && money.units(m.amount,p.currency)===money.units(p.amount,p.currency) && (m.dates || []).length===scope.length && scope.every(d=>(m.dates || []).includes(d)))
     const recipient=!!p.offset_only || p.to_participant_id===current
     const names=paymentStatus.namesFromMembers(members)
     const status=paymentStatus.transferStatus({...p,marked:!!mark,mark,status:p.settled?'settled':mark?'marked':'pending'},{currentId:current,names})
@@ -76,14 +76,14 @@ Page({
    if(requestId!==this.loadSequence)return
    const known=multiBill.people(members,currentId)
    const marks=(ledger.payer_marks || []).filter(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale)
-   rows=(p.transfers || []).map(t=>{const mark=marks.find(m=>multiBill.sameTransfer(m,t) && m.amount===t.amount)
+   rows=(p.transfers || []).map(t=>{const mark=marks.find(m=>multiBill.sameTransfer(m,t) && money.units(m.amount,t.currency)===money.units(t.amount,t.currency))
 return multiBill.transferRow({...t,status:mark?'marked':'pending',mark_id:mark && mark.id,dates:mark?mark.dates:p.dates},{who:id=>known[String(id)] || {id,name:'已退出的成员',speak:'已退出的成员',initial:'?',color:'#8F8C84'},current:currentId,payments:ledger.payments,marks:ledger.payer_marks})})
    this.selectedDates=p.dates || []
   }
   this.multiRows=rows
   this.loaded=true
   const names=paymentStatus.namesFromMembers(members)
-  const multiStatus=this.data.all?paymentStatus.aggregateStatus(rows,{currentId,names}):{label:view.statusLabel,tone:view.status}
+  const multiStatus=this.data.all?paymentStatus.aggregateStatus(rows.map(r=>r.raw || r),{currentId,names}):{label:view.statusLabel,tone:view.status}
   this.setData({multi:true,loading:false,name:tripName || this.data.name || '旅行账本',memberCount:members.length,expenseCount:filtered.length,original:ui.originalTotals(filtered),statusLabel:this.data.all?(rows.length?multiStatus.label || '待结清':'已结清'):view.statusLabel,statusTone:this.data.all?(rows.length?multiStatus.tone:'settled'):view.status,day:view.day,multiStatus:this.data.all?'pending':view.status,transferSummary:this.data.all?`共 ${rows.length} 笔`:view.transferSummary,multiRows:multiBill.onlyMine(rows,this.data.onlyMine),multiCount:rows.length,splits:this.data.all?[]:view.splits,multiExpenses:view.expenses,carriedOut:view.carriedOut,unmatched:view.unmatched,footnote:view.footnote,timezoneNeedsSetup:ledger.timezone_offset_minutes===null,scope})
  },
  toggleMine(e){const on=!!e.detail.value
@@ -126,7 +126,7 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
     p=await api.previewPayment(this.data.tripId,dates)
     const g=p.groups.find(g=>g.currency===currency);if(!g)continue
     let marks=this.data.transfers
-    if(typeof api.getLedger==='function'){const ledger=await api.getLedger(this.data.tripId);marks=(ledger.payer_marks || []).filter(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale && m.currency===currency && Number(m.amount)===Number(g.amount) && (m.dates || []).length===p.dates.length && p.dates.every(d=>(m.dates || []).includes(d))).map(m=>({...m,marked:true,markId:m.id}))}
+    if(typeof api.getLedger==='function'){const ledger=await api.getLedger(this.data.tripId);marks=(ledger.payer_marks || []).filter(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale && m.currency===currency && money.units(m.amount,currency)===money.units(g.amount,currency) && (m.dates || []).length===p.dates.length && p.dates.every(d=>(m.dates || []).includes(d))).map(m=>({...m,marked:true,markId:m.id}))}
     const validMark=marks.find(t=>t.currency===currency && t.marked)
     if(!g.offset_only && g.to_participant_id!==this.data.current && validMark)continue
     const content=g.offset_only?'所选日期互相抵扣，无需实际转账。确认结清？':`${this.data.labels[g.from_participant_id] || '同行人'} 付给 ${this.data.labels[g.to_participant_id] || '同行人'} ${g.amount} ${g.currency}。请核对已实际转账后再标记。`

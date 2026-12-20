@@ -1,5 +1,6 @@
 // Viewer-facing settlement status, shared by the day bill, trip day cards,
 // the accounts tab and home. Copy follows who is looking, not the payee.
+const money = require('./money')
 function timeLabel(value, now = new Date()) {
   if (!value) return ''
   const d = new Date(value)
@@ -57,12 +58,23 @@ function transferStatus(transfer, { currentId, names = {}, now = new Date() } = 
 
 const RANK = { payable: 0, marked: 1, waiting: 2, receivable: 3, 'other-marked': 4, other: 5, settled: 6 }
 
+function amountUnits(amount, currency) {
+  try { return money.units(amount == null ? '0' : amount, currency || 'CNY') }
+  catch (_) { return null }
+}
+
+function sameAmount(left, right, currency) {
+  const a = amountUnits(left, currency), b = amountUnits(right, currency)
+  return a != null && b != null && a === b
+}
+
 function mineOpen(transfers, currentId) {
   const me = String(currentId || '')
   return (transfers || []).filter((t) => {
     if (!t || t.offset_only || t.direction === 'offset' || !t.from_participant_id) return false
     if (isSettled(t)) return false
-    if (Number(t.amount) === 0) return false
+    const units = amountUnits(t.amount, t.currency)
+    if (units === 0n) return false
     return String(t.from_participant_id) === me || String(t.to_participant_id) === me
   })
 }
@@ -80,7 +92,7 @@ function dayStatusLabel(day, opts = {}) {
   if (day.status === 'invalid') return '需补全'
   if (day.status === 'settled') return '已结清'
   const transfers = (day.transfers && day.transfers.length ? day.transfers : day.pending) || []
-  const withMarks = transfers.map((t) => attachMark(t, opts.marks, opts.dates || (day.date ? [day.date] : [])))
+  const withMarks = transfers.map((t) => preferBackendStatus(t, opts.marks, opts.dates || (day.date ? [day.date] : [])))
   const status = aggregateStatus(withMarks, opts)
   if (status.label) return status.label
   return day.status === 'pending' ? '待结清' : ''
@@ -93,9 +105,16 @@ function attachMark(transfer, marks, dates) {
     && m.currency === transfer.currency
     && String(m.from_participant_id) === String(transfer.from_participant_id)
     && String(m.to_participant_id) === String(transfer.to_participant_id)
-    && Number(m.amount) === Number(transfer.amount)
+    && sameAmount(m.amount, transfer.amount, transfer.currency || m.currency)
     && (!scope.length || ((m.dates || []).length === scope.length && scope.every((d) => (m.dates || []).includes(d)))))
   return mark ? { ...transfer, status: 'marked', marked: true, mark, mark_id: mark.id, marked_at: mark.marked_at } : transfer
+}
+
+// Backend annotate_transfers already stamps pending/marked/settled on each day.
+// Rematch marks only when that status is missing, such as an offline cache.
+function preferBackendStatus(transfer, marks, dates) {
+  if (transfer && (transfer.status === 'pending' || transfer.status === 'marked' || transfer.status === 'settled')) return transfer
+  return attachMark(transfer, marks, dates)
 }
 
 function namesFromMembers(members) {
@@ -112,6 +131,7 @@ module.exports = {
   aggregateStatus,
   dayStatusLabel,
   attachMark,
+  preferBackendStatus,
   namesFromMembers,
   currentMemberId,
   mineOpen,
