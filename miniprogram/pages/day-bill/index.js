@@ -9,7 +9,7 @@ const orderedDates=dates=>Array.from(new Set(dates)).sort()
 function decodeQuery(value){try{return decodeURIComponent(String(value || ''))}catch(_){return String(value || '')}}
 function timeLabel(value){if(!value)return '';const d=new Date(value);const day=`${d.getMonth()+1}/${d.getDate()}`;const today=new Date();return `${d.toDateString()===today.toDateString()?'今天':day} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
 Page({
- data:{multi:false,onlyMine:false,multiRows:[],splits:[],multiExpenses:[],expenseCount:0,transferCount:0,hasGroups:false,tripId:'',date:'',all:false,name:'',loading:true,busy:false,confirming:false,allSettled:false,loadedView:false,transferTitle:'转账',error:'',day:null,expenses:[],payments:[],pending:[],groupRows:[],previewGroups:[],scopeDates:[],scopeMessage:'',transfers:[],carry:[],carriedTo:[]},
+ data:{multi:false,onlyMine:false,multiRows:[],splits:[],multiExpenses:[],expenseCount:0,transferCount:0,hasGroups:false,tripId:'',date:'',all:false,name:'',loading:true,busy:false,actingIndex:-1,actingKind:'',confirming:false,allSettled:false,loadedView:false,transferTitle:'转账',error:'',day:null,expenses:[],payments:[],pending:[],groupRows:[],previewGroups:[],scopeDates:[],scopeMessage:'',transfers:[],carry:[],carriedTo:[]},
  onLoad(q){this.selectedDates=q.date?[q.date]:q.dates?orderedDates(decodeQuery(q.dates).split(',').filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d))):null;if(this.selectedDates&&!this.selectedDates.length)this.selectedDates=null;if(wx.setNavigationBarTitle)wx.setNavigationBarTitle({title:q.date?'当天账单':'合并结清'});this.setData({tripId:q.tripId,date:q.date || '',all:!q.date,name:decodeQuery(q.name),title:q.date?ui.dateTitle(q.date):'合并结清',loadedView:true});return this.reload()},
  onShow(){if(this.loaded)return this.reload()},
  async resolveTripName(){
@@ -86,18 +86,27 @@ this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on)}
  openCarriedOut(){if(this.data.carriedOut)wx.navigateTo({url:'/pages/day-bill/index?tripId='+encodeURIComponent(this.data.tripId)+'&date='+this.data.carriedOut.date+'&name='+encodeURIComponent(this.data.name)})},
  async act(e){
   if(this.data.busy)return
-  const view=this.data.multiRows[Number(e.currentTarget.dataset.index)]
+  const index=Number(e.currentTarget.dataset.index)
+  const view=this.data.multiRows[index]
   const kind=e.currentTarget.dataset.kind
   if(!view)return
   if(kind==='copy')return wx.setClipboardData({data:view.amount})
-  if(!await settle.ask(view,kind))return
-  this.setData({busy:true,error:''})
+  this.setData({busy:true,actingIndex:index,actingKind:kind,error:''})
+  let actionError=''
   try{
+   let confirmed
+   try{confirmed=await settle.ask(view,kind)}
+   catch(err){actionError=(err&&err.message)||'确认框无法打开，请重试';return}
+   if(!confirmed)return
    await settle.perform({api,tripId:this.data.tripId,view,kind,dates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null})
    await this.reload()
-  }catch(err){await this.reload()
-this.setData({error:err.message || '操作失败，请刷新后重试'})}
-  finally{this.setData({busy:false})}
+  }catch(err){
+   actionError=(err&&err.message)||'操作失败，请刷新后重试'
+   await this.reload()
+  }finally{
+   this.setData({busy:false,actingIndex:-1,actingKind:''})
+   if(actionError)this.setData({error:actionError})
+  }
  },
  async revokeMark(e){
   const view=this.data.multiRows[Number(e.currentTarget.dataset.index)]

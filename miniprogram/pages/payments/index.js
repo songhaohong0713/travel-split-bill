@@ -3,7 +3,7 @@ const view=require('../../services/payments-view')
 const settle=require('../../services/settle-actions')
 
 Page({
- data:{loading:true,error:'',groups:[],receivable:null,payable:null,subtitle:'',busy:false,empty:false},
+ data:{loading:true,error:'',groups:[],receivable:null,payable:null,subtitle:'',busy:false,actingKey:'',actingKind:'',empty:false},
  onShow(){return this.load()},
  onPullDownRefresh(){return this.load().finally(()=>wx.stopPullDownRefresh&&wx.stopPullDownRefresh())},
  async load(){
@@ -32,13 +32,23 @@ this.setData({loading:false,error:e.message||'账款暂时无法加载，请下�
   const row=this.row(e),kind=e.currentTarget.dataset.kind
   if(!row||this.data.busy)return
   if(kind==='copy')return wx.setClipboardData({data:row.amount})
-  if(!await settle.ask(row.view,kind))return
-  this.setData({busy:true,error:''})
-  try{await settle.perform({api,tripId:row.tripId,view:row.view,kind})
-wx.showToast&&wx.showToast({title:kind==='paid'&&!row.view.to.placeholder?'已标记付款':'已结清',icon:'success'})}
-  catch(err){this.setData({error:err.message||'操作失败，请刷新后重试'})}
-  finally{this.setData({busy:false})
-await this.load()}
+  this.setData({busy:true,actingKey:row.key,actingKind:kind,error:''})
+  let actionError=''
+  try{
+   let confirmed
+   try{confirmed=await settle.ask(row.view,kind)}
+   catch(err){actionError=(err&&err.message)||'确认框无法打开，请重试';return}
+   if(!confirmed)return
+   await settle.perform({api,tripId:row.tripId,view:row.view,kind})
+   wx.showToast&&wx.showToast({title:kind==='paid'&&!row.view.to.placeholder?'已标记付款':'已结清',icon:'success'})
+   await this.load()
+  }catch(err){
+   actionError=(err&&err.message)||'操作失败，请刷新后重试'
+   await this.load()
+  }finally{
+   this.setData({busy:false,actingKey:'',actingKind:''})
+   if(actionError)this.setData({error:actionError})
+  }
  },
  openTrip(e){const row=this.row(e)
 if(row)wx.navigateTo({url:`/pages/trip-detail/index?tripId=${encodeURIComponent(row.tripId)}&name=${encodeURIComponent(row.tripName)}`})},

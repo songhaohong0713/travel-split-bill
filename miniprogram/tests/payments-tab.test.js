@@ -40,9 +40,9 @@ test('nothing to do hides the groups and says so',()=>{
  assert.deepEqual([r.groups.length,r.count,r.subtitle],[0,0,'所有旅行汇总 · 没有要处理的事'])
 })
 
-function loadPage(api){
+function loadPage(api,modal){
  let page;const calls=[]
- const wx={showModal(o){calls.push(['modal',o.title]);o.success({confirm:true})},showToast(o){calls.push(['toast',o.title])},setClipboardData(o){calls.push(['clip',o.data])},setTabBarBadge(o){calls.push(['badge',o.text])},removeTabBarBadge(){calls.push(['badge',''])},navigateTo(o){calls.push(['nav',o.url])},stopPullDownRefresh(){}}
+ const wx={showModal(o){calls.push(['modal',o.title,o.confirmText]);const answer=typeof modal==='function'?modal(o):true;if(answer==='fail')return o.fail({errMsg:'showModal:fail'});o.success({confirm:answer!==false})},showToast(o){calls.push(['toast',o.title])},setClipboardData(o){calls.push(['clip',o.data])},setTabBarBadge(o){calls.push(['badge',o.text])},removeTabBarBadge(){calls.push(['badge',''])},navigateTo(o){calls.push(['nav',o.url])},stopPullDownRefresh(){}}
  const load=file=>{const module={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services',file),'utf8'),{module,exports:module.exports,wx,require:r=>require(path.join(__dirname,'../services',r)),Date,Promise});return module.exports}
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../pages/payments/index.js'),'utf8'),{Page(p){page=p},wx,Promise,require(n){if(n.endsWith('/api'))return api;return load(path.basename(n)+'.js')}})
  return {...page,data:structuredClone(page.data),setData(v){Object.assign(this.data,v)},calls}
@@ -64,4 +64,55 @@ test('the page confirms a marked receipt with its mark and refreshes the badge',
  assert.deepEqual(JSON.parse(JSON.stringify(body)),{dates:['2026-11-13','2026-11-14'],token:'tok',currency:'CNY',from_participant_id:'lin',to_participant_id:'me',mark_id:'m1'})
  await p.act({currentTarget:{dataset:{key:p.data.groups[1].rows[0].key,kind:'copy'}}})
  assert.deepEqual([...p.calls.at(-1)],['clip','212.50'])
+ assert.equal(p.calls.find(c=>c[0]==='modal')[2],'确认收款')
+ assert.ok(p.calls.find(c=>c[0]==='modal')[2].length<=4)
+})
+
+function receiptApi(overrides={}){
+ return {ledgerSummary:async()=>summary,listTrips:async()=>trips,listTripMembers:async id=>membersByTrip[id],
+  previewPayment:async(t,dates)=>({dates,token:'tok',transfers:[{currency:'CNY',amount:'186.00',from_participant_id:'lin',to_participant_id:'me'}]}),
+  markPayment:async()=>{},markPaid:async()=>{throw new Error('wrong endpoint')},...overrides}
+}
+
+test('cancelling confirm receipt restores the button and does not settle',async()=>{
+ const sent=[]
+ let observedBusy
+ const p=loadPage(receiptApi({markPayment:async()=>sent.push('confirm')}),()=>{observedBusy=p.data.busy;return false})
+ await p.onShow()
+ const key=p.data.groups[0].rows[0].key
+ await p.act({currentTarget:{dataset:{key,kind:'confirm'}}})
+ assert.equal(observedBusy,true)
+ assert.equal(p.data.busy,false)
+ assert.equal(p.data.actingKey,'')
+ assert.equal(p.data.error,'')
+ assert.deepEqual(sent,[])
+ assert.equal(p.data.groups[0].rows[0].actions[0].label,'确认已收款')
+})
+
+test('a failed confirm modal is not treated as cancel',async()=>{
+ const sent=[]
+ const p=loadPage(receiptApi({markPayment:async()=>sent.push('confirm')}),()=>'fail')
+ await p.onShow()
+ await p.act({currentTarget:{dataset:{key:p.data.groups[0].rows[0].key,kind:'confirm'}}})
+ assert.match(p.data.error,/确认框无法打开/)
+ assert.equal(p.data.busy,false)
+ assert.deepEqual(sent,[])
+})
+
+test('confirm receipt shows loading after tap and keeps a visible error if the request fails',async()=>{
+ let finish,started
+ const waiting=new Promise(resolve=>{started=resolve})
+ const p=loadPage(receiptApi({markPayment:()=>new Promise((_,reject)=>{finish=()=>reject({message:'确认失败，请重试'});started()})}))
+ await p.onShow()
+ const key=p.data.groups[0].rows[0].key
+ const run=p.act({currentTarget:{dataset:{key,kind:'confirm'}}})
+ await waiting
+ assert.equal(p.data.busy,true)
+ assert.equal(p.data.actingKey,key)
+ assert.equal(p.data.actingKind,'confirm')
+ finish()
+ await run
+ assert.equal(p.data.busy,false)
+ assert.match(p.data.error,/确认失败/)
+ assert.equal(p.data.groups[0].rows.length,1)
 })

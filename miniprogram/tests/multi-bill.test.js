@@ -47,6 +47,12 @@ test('rows follow 04d for every role, including placeholders and offsets',()=>{
  assert.deepEqual(fromPlaceholder.actions.map(a=>a.label),['标记已收'])
  assert.match(bill.confirmation(fromPlaceholder,'receivedFromPlaceholder').content,/直接结清/)
  const offset=row({status:'pending',from_participant_id:null,to_participant_id:'zhou',amount:'0.00',offset_only:true})
+ assert.ok(bill.confirmation(markedToMe,'confirm').confirmText.length<=4)
+ assert.equal(bill.confirmation(markedToMe,'confirm').confirmText,'确认收款')
+ for(const kind of ['paid','receivedFromPlaceholder','settleForPlaceholders','offset','confirm']){
+  const sample=kind==='paid'?toPlaceholder:kind==='receivedFromPlaceholder'?fromPlaceholder:kind==='settleForPlaceholders'?toPlaceholder:kind==='offset'?offset:markedToMe
+  assert.ok(bill.confirmation(sample,kind).confirmText.length<=4,kind)
+ }
  assert.deepEqual([offset.title,offset.actions.map(a=>a.kind)],['阿周 · 互相抵消',['offset']])
  const span=row({status:'pending',from_participant_id:'me',to_participant_id:'lin',dates:['2026-11-13',D]})
  assert.equal(span.span,'11/13–11/14 共 2 天 · 整笔')
@@ -64,7 +70,7 @@ test('split detail puts the net on the right and notes adjustments rolled in',()
 
 function loadPage(api,modal=()=>true){
  let page;const calls=[]
- const wx={getStorageSync(){},setStorageSync(){},showToast(){},showModal(o){calls.push(['modal',o.title]);o.success({confirm:modal(o)})},setClipboardData(o){calls.push(['clip',o.data])},navigateTo(){},setNavigationBarTitle(){}}
+ const wx={getStorageSync(){},setStorageSync(){},showToast(){},showModal(o){calls.push(['modal',o.title,o.confirmText]);const answer=typeof modal==='function'?modal(o):modal;if(answer==='fail')return o.fail({errMsg:'showModal:fail'});o.success({confirm:answer!==false})},setClipboardData(o){calls.push(['clip',o.data])},navigateTo(){},setNavigationBarTitle(){}}
  const offline={listCachedTrips:()=>[{id:'t',name:'札幌 4 人行'}],isLocalTrip:()=>false}
  const load=(file,extra)=>{const module={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services',file),'utf8'),{module,exports:module.exports,wx,require:r=>r==='./api'?api:r==='./money'?require('../services/money'):require(path.join(__dirname,'../services',r)),Date,Promise,...extra});return module.exports}
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../pages/day-bill/index.js'),'utf8'),{Page(p){page=p},wx,Date,Promise,require(n){if(n.endsWith('/api'))return api;if(n.endsWith('/offline-trips'))return offline;if(n.endsWith('/ledger-view'))return load('ledger-view.js');if(n.endsWith('/settle-actions'))return load('settle-actions.js');return require(path.join(__dirname,'../services',path.basename(n)))}})
@@ -98,4 +104,54 @@ test('a vanished transfer is not settled blindly, and two-member trips keep thei
  const pair=loadPage({getLedger:async()=>({days:[{date:D,status:'pending',pending:[],groups:[]}],payments:[]}),listExpenses:async()=>[],listTripMembers:async()=>members.slice(0,2)})
  await pair.onLoad({tripId:'t',date:D})
  assert.equal(pair.data.multi,false)
+})
+
+function receiptLedger(){return {currency:'CNY',
+ days:[{date:D,status:'pending',groups:[group],balances:[],carry_entries:[],transfers:[
+  {status:'marked',mark_id:'m2',currency:'CNY',amount:'76.50',from_participant_id:'zhou',to_participant_id:'me',dates:[D]}]}],
+ payments:[],payer_marks:[{id:'m2',marked_by:'zhou',marked_at:'2026-11-14T21:02:00',dates:[D]}],expense_summaries:[]}}
+
+test('confirm receipt uses a four-character modal button and restores after cancel',async()=>{
+ const sent=[]
+ const api={getLedger:async()=>receiptLedger(),listExpenses:async()=>[],listTripMembers:async()=>members,
+  previewPayment:async()=>{sent.push('preview');return {dates:[D],token:'tok',transfers:[{currency:'CNY',amount:'76.50',from_participant_id:'zhou',to_participant_id:'me'}]}},
+  markPayment:async()=>sent.push('confirm')}
+ let observedBusy
+ const p=loadPage(api,()=>{observedBusy=p.data.busy;return false})
+ await p.onLoad({tripId:'t',date:D})
+ assert.equal(p.data.multiRows[0].actions[0].kind,'confirm')
+ await p.act({currentTarget:{dataset:{index:0,kind:'confirm'}}})
+ assert.equal(p.calls.find(c=>c[0]==='modal')[2],'确认收款')
+ assert.equal(observedBusy,true)
+ assert.equal(p.data.busy,false)
+ assert.equal(p.data.actingIndex,-1)
+ assert.equal(p.data.error,'')
+ assert.deepEqual(sent,[])
+})
+
+test('a failed confirm modal shows an error instead of staying silent',async()=>{
+ const api={getLedger:async()=>receiptLedger(),listExpenses:async()=>[],listTripMembers:async()=>members,previewPayment:async()=>{throw new Error('must not preview')},markPayment:async()=>{throw new Error('must not confirm')}}
+ const p=loadPage(api,'fail')
+ await p.onLoad({tripId:'t',date:D})
+ await p.act({currentTarget:{dataset:{index:0,kind:'confirm'}}})
+ assert.match(p.data.error,/确认框无法打开/)
+ assert.equal(p.data.busy,false)
+})
+
+test('confirm receipt shows loading while the request runs and an error if it fails',async()=>{
+ let finish,started
+ const waiting=new Promise(resolve=>{started=resolve})
+ const api={getLedger:async()=>receiptLedger(),listExpenses:async()=>[],listTripMembers:async()=>members,
+  previewPayment:async()=>({dates:[D],token:'tok',transfers:[{currency:'CNY',amount:'76.50',from_participant_id:'zhou',to_participant_id:'me'}]}),
+  markPayment:()=>new Promise((_,reject)=>{finish=()=>reject({message:'确认失败，请重试'});started()})}
+ const p=loadPage(api)
+ await p.onLoad({tripId:'t',date:D})
+ const run=p.act({currentTarget:{dataset:{index:0,kind:'confirm'}}})
+ await waiting
+ assert.equal(p.data.busy,true)
+ assert.equal(p.data.actingKind,'confirm')
+ finish()
+ await run
+ assert.equal(p.data.busy,false)
+ assert.match(p.data.error,/确认失败/)
 })
