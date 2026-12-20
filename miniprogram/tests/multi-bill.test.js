@@ -20,12 +20,12 @@ function ledger(){return {currency:'CNY',
 
 test('the 04c day reads as three transfer states from my point of view',()=>{
  const view=bill.dayView({ledger:ledger(),members,currentId:'me',date:D,records:[],now:new Date('2026-11-14T22:00:00')})
- assert.equal(view.statusLabel,'待结清')
+ assert.equal(view.statusLabel,'待付款')
  assert.equal(view.transferSummary,'共 3 笔 · 已结清 1 笔')
  const [mine,others,placeholder]=view.rows
- assert.deepEqual([mine.title,mine.subtitle,mine.tone,mine.amountText,mine.unit],['你 → 小林','待你付款','payable','¥59.50','人民币'])
+ assert.deepEqual([mine.title,mine.subtitle,mine.tone,mine.amountText,mine.unit],['你 → 小林','待付款','payable','¥59.50','人民币'])
  assert.deepEqual(mine.actions.map(a=>a.label),['复制金额','我已付款'])
- assert.deepEqual([others.title,others.subtitle,others.note,others.actions.length],['阿周 → 小林','等小林确认收款','阿周 今天 21:02 标记已付款',0])
+ assert.deepEqual([others.title,others.subtitle,others.note,others.actions.length],['阿周 → 小林','等小林确认收款','今天 21:02 已标记付款',0])
  assert.equal(others.mine,false)
  assert.deepEqual([placeholder.title,placeholder.subtitle,placeholder.note,placeholder.revocable],['Mia → 小林','占位成员','已结清 · 小林 11/15 09:30 代为确认',true])
  assert.deepEqual(bill.onlyMine(view.rows,true).map(r=>r.title),['你 → 小林'])
@@ -35,11 +35,11 @@ test('rows follow 04d for every role, including placeholders and offsets',()=>{
  const who=id=>bill.people(members,'me')[id]
  const row=(r,extra={})=>bill.transferRow({currency:'CNY',amount:'40.00',dates:[D],...r},{who,payments:[],marks:[{id:'mk',marked_by:'me',marked_at:'2026-11-14T20:30:00',dates:[D]}],...extra})
  const iMarked=row({status:'marked',mark_id:'mk',from_participant_id:'me',to_participant_id:'lin'})
- assert.deepEqual([iMarked.subtitle,iMarked.revokeMark,iMarked.actions.length],['等小林确认收款',true,0])
+ assert.deepEqual([iMarked.subtitle,iMarked.revokeMark,iMarked.actions.length],['等小林确认',true,0])
  const owedToMe=row({status:'pending',from_participant_id:'zhou',to_participant_id:'me'})
- assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待阿周付款',['提醒','确认已收款']])
+ assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待对方付款',['提醒','确认已收款']])
  const markedToMe=row({status:'marked',mark_id:'mk',from_participant_id:'zhou',to_participant_id:'me'})
- assert.deepEqual([markedToMe.subtitle,markedToMe.actions.map(a=>a.kind)],['等你确认收款',['confirm']])
+ assert.deepEqual([markedToMe.subtitle,markedToMe.actions.map(a=>a.kind)],['阿周已标记付款',['confirm']])
  const toPlaceholder=row({status:'pending',from_participant_id:'me',to_participant_id:'mia'})
  assert.equal(toPlaceholder.subtitle,'Mia 是占位成员 · 确认后直接结清')
  assert.match(bill.confirmation(toPlaceholder,'paid').title,/确认已付给 Mia ¥40.00/)

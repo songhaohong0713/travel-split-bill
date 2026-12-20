@@ -30,7 +30,7 @@ function detailPage(api, wx = {}) {
   vm.runInNewContext(read('services/ledger-view.js'), { module: m, wx, Date, Promise, require(n) { return require('../services/' + n) } })
   vm.runInNewContext(read('pages/trip-detail/index.js'), {
     Page(d) { definition = d },
-    require(n) { return n.includes('ledger-view') ? m.exports : n.includes('member-labels') ? require('../services/member-labels') : n.includes('money') ? require('../services/money') : n.includes('offline-trips') ? { cacheLedger() {}, isLocalTrip() { return false } } : api },
+    require(n) { return n.includes('ledger-view') ? m.exports : n.includes('member-labels') ? require('../services/member-labels') : n.includes('payment-status') ? require('../services/payment-status') : n.includes('money') ? require('../services/money') : n.includes('offline-trips') ? { cacheLedger() {}, isLocalTrip() { return false } } : api },
     wx: { showToast() {}, ...wx }, Date, Promise,
   })
   return { ...definition, data: plain(definition.data), setData(c) { Object.assign(this.data, c) } }
