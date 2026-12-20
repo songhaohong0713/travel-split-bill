@@ -43,12 +43,22 @@ function rateFor(actual,original,places=10) {
   return (text.slice(0,-places)+'.'+text.slice(-places)).replace(/0+$/,'').replace(/\.$/,'')
 }
 function formatRate(value,places=6){const parsed=decimal(value),v=parsed.scale<=places?parsed.value*power(places-parsed.scale):divideRound(parsed.value,power(parsed.scale-places)),text=v.toString().padStart(places+1,'0');return (text.slice(0,-places)+'.'+text.slice(-places)).replace(/0+$/,'').replace(/\.$/,'')}
-function formatMoney(currency,amount,options={}) {
-  if(amount==null || amount==='')return '—'
+function groupedAmount(currency,amount) {
   const text=normalize(amount,currency), negative=text[0]==='-'
   const parts=text.replace('-','').split('.')
   parts[0]=parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')
-  return (options.approx?'≈ ':'')+(negative?'-':'')+(currency==='CNY'?'¥'+parts.join('.'):parts.join('.')+' '+currency)
+  return {negative,text:parts.join('.')}
+}
+function formatMoney(currency,amount,options={}) {
+  if(amount==null || amount==='')return '—'
+  const grouped=groupedAmount(currency,amount)
+  return (options.approx?'≈ ':'')+(grouped.negative?'-':'')+(currency==='CNY'?'¥'+grouped.text:grouped.text+' '+currency)
+}
+// Converted amounts on a foreign-currency page keep the settlement code, e.g. 0.04 CNY.
+function formatCodeMoney(currency,amount,options={}) {
+  if(amount==null || amount==='')return '—'
+  const grouped=groupedAmount(currency,amount)
+  return (options.approx?'≈ ':'')+(grouped.negative?'-':'')+grouped.text+' '+currency
 }
 function split(amount,currency,members,payerId,mode='equal',items=[],customShares={}) {
   const ids=members.map(m=>typeof m==='string'?m:m.id)
@@ -139,4 +149,4 @@ function expenseView(record,settleCurrency='CNY',labels={}) {
   const settlementAmount=missing?'':converted[settlementCurrency] || '0'
   return {id:record.id,title:payload.title || '消费',currency,originalAmount,settlementCurrency,settlementAmount,originalText:Object.entries(originals).map(([c,v])=>formatMoney(c,v)).join(' + '),settlementText:!missing && Object.keys(originals).length===1 && Object.keys(converted).length===1 && originals[currency]===converted[currency]?'':missing?'汇率待补充':Object.entries(converted).map(([c,v])=>formatMoney(c,v,{approx:c!==currency})).join(' + '),originalTotals:originals,settlementTotals:converted,incomplete:missing,payer:labels[bills[0] && bills[0].payer_id] || '同行人',itemCount:bills.reduce((n,b)=>n+(b.items || []).length,0),record}
 }
-module.exports={formatRate,scale,units,fromUnits,normalize,sum,convert,formatMoney,split,convertShares,expenseView,rateFor}
+module.exports={formatRate,scale,units,fromUnits,normalize,sum,convert,formatMoney,formatCodeMoney,split,convertShares,expenseView,rateFor}

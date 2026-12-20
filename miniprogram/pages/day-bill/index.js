@@ -177,7 +177,8 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
  copyBill(e){const p=this.data.transfers[Number(e.currentTarget.dataset.index || 0)];if(!p)return
   const recording=!!(this.data.day && this.data.day.status==='recording')
   const plain=name=>!name || name==='我' || name==='你' ? '同行人' : name
-  wx.setClipboardData({data:multiBill.copyBillText({tripName:this.data.name,title:this.data.title,fromName:plain(p.fromNickname || p.from),toName:plain(p.toNickname || p.to),amountText:p.amountText,expenseCount:this.data.expenseCount,original:this.data.original,recording})})},
+  const carryDates=(this.data.carry || []).map(c=>c.source_date).filter(Boolean)
+  wx.setClipboardData({data:multiBill.copyBillText({tripName:this.data.name,title:this.data.title,fromName:plain(p.fromNickname || p.from),toName:plain(p.toNickname || p.to),amountText:p.amountText,expenseCount:this.data.expenseCount,original:this.data.original,recording,carryDates})})},
  copyMultiBill(view){
   if(!view)return
   const fromName=(view.from && (view.from.nickname || view.from.name)) || '同行人'

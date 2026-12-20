@@ -33,6 +33,9 @@ test('receipt date range guard and latest original currency are separate from se
  assert.equal(f.dateOutsideTrip('2024-11-26',{start_date:'2026-10-26',end_date:'2026-10-29'}),true);
  assert.equal(f.dateOutsideTrip('2026-10-28',{start_date:'2026-10-26',end_date:'2026-10-29'}),false);
  assert.equal(f.latestCurrency([{payload:{expenses:[{items:[{amount:{currency:'USD'}}]}]}},{payload:{expenses:[{items:[{amount:{currency:'JPY'}}]}]}}]),'JPY');
+ assert.equal(f.receiptDateIssue({occurredAt:'2026-12-20',tripStartDate:'2026-11-05',tripEndDate:'2026-11-09',dateTouched:false}),'');
+ assert.equal(f.receiptDateIssue({occurredAt:'2026-12-20',tripStartDate:'2026-11-05',tripEndDate:'2026-11-09',dateTouched:true}),'这段旅行是 11/05–11/09，12/20 不在行程内');
+ assert.equal(f.defaultOccurredAt({start_date:'2026-11-05',end_date:'2026-11-09'},'2026-12-20'),'2026-11-09');
 });
 
 test('rate display is short without changing the actual-payment calculation',()=>{

@@ -96,6 +96,8 @@ async function createTrip(){
     if(this.data.creating)return
     const name=this.data.name.trim();if(this.lastCreateName!==name || this.lastCreateCurrency!==this.data.currency){this.createdTrip=null;this.createRequestId=null;this.lastCreateName=name;this.lastCreateCurrency=this.data.currency}
     if(!name)return this.setData({error:'请输入旅行名称'})
+    const myTripName=String(this.data.myTripName||'').trim()
+    if(!myTripName)return this.setData({error:'请填写你在这段旅行里叫什么'})
     // A whole-trip settlement waits for the end date, so it is sent with the trip.
     const wholeTrip=this.data.cadence==='trip'
     if(wholeTrip && !this.data.endDate)return this.setData({error:'整趟结需要先选好出行日期（含结束日期）'})
@@ -112,7 +114,9 @@ async function createTrip(){
         try{await api.updateTripDates(trip.id,{start_date:this.data.startDate || null,end_date:this.data.endDate || null})}
         catch(e){dateFailed=true}
       }
-      this.createdTrip=trip;wx.redirectTo({url:ui.tripUrl({...trip,name,is_owner:true},'&inviteGuide=1'+(dateFailed?'&dateFailed=1':''))})
+      this.createdTrip=trip
+      if(myTripName && typeof api.updateTripNickname==='function'){try{await api.updateTripNickname(trip.id,myTripName)}catch(_){/* The trip exists even if the nickname write fails. */}}
+      wx.redirectTo({url:ui.tripUrl({...trip,name,is_owner:true},'&inviteGuide=1'+(dateFailed?'&dateFailed=1':''))})
     }catch(e){this.setData({error:e.message || '创建失败，请重试'})}
     finally{this.setData({creating:false})}
   }

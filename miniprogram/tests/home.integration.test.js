@@ -12,6 +12,21 @@ test('home authenticated list opens detail, not expense; refresh removes deleted
  await p.onLoad();p.openTrip({currentTarget:{dataset:{id:'t'}}});assert.match(nav[0],/pages\/trip-detail/);assert.equal(p.data.authFailed,false)
  trips=[];await p.onShow();assert.equal(p.data.trips.length,0)
 })
+test('home 记一笔 asks which trip when zero or several trips are ongoing',()=>{
+ const opened=[]
+ const p=page('trips',{}, {showActionSheet(o){opened.push(o)}})
+ p.tripCards=[{id:'a',name:'深圳',ongoing:false,default_currency:'CNY',subtitle:'11/05–11/09'},{id:'b',name:'东京',ongoing:false,default_currency:'CNY'}]
+ p.quickExpense()
+ assert.equal(p.data.tripPickOpen,true)
+ assert.deepEqual(p.data.tripPickOptions.map(t=>t.id),['a','b'])
+ p.tripCards=[{id:'live',name:'大阪',ongoing:true,default_currency:'JPY'},{id:'old',name:'深圳',ongoing:false,default_currency:'CNY'}]
+ p.quickExpense()
+ assert.equal(opened.length,1)
+ p.tripCards=[{id:'one',name:'大阪',ongoing:true,default_currency:'JPY'},{id:'two',name:'京都',ongoing:true,default_currency:'JPY'}]
+ p.quickExpense()
+ assert.equal(p.data.tripPickOpen,true)
+ assert.deepEqual(p.data.tripPickOptions.map(t=>t.id),['one','two'])
+})
 test('only login failure shows login notice, successful retry clears it',async()=>{
  let fail=true
  const p=page('trips',{login:async()=>{if(fail)throw Error()},listTrips:async()=>[],ledgerSummary:async()=>({trips:[],groups:[]})})
@@ -20,19 +35,19 @@ test('only login failure shows login notice, successful retry clears it',async()
 test('create prompts for duplicate and never creates after cancel',async()=>{
  let calls=0
  const p=page('trip-create',{ensureAuthenticated:async()=>{},listTrips:async()=>[{name:'东京'}],createTrip:async()=>{calls++}},{showModal(o){o.success({confirm:false})}})
- p.setData({name:'东京'});await p.createTrip();assert.equal(calls,0);assert.equal(p.data.creating,false)
+ p.setData({name:'东京',myTripName:'鸡'});await p.createTrip();assert.equal(calls,0);assert.equal(p.data.creating,false)
 })
 test('creation redirects to detail invitation guide even when optional dates fail',async()=>{
  let url='';let calls=0
  const p=page('trip-create',{ensureAuthenticated:async()=>{},listTrips:async()=>[],createTrip:async()=>{calls++;return{id:'t',default_currency:'CNY'}},updateTripDates:async()=>{throw Error()}},{redirectTo(o){url=o.url}})
- p.setData({name:'东京',startDate:'2026-10-26'});await p.createTrip();assert.equal(calls,1);assert.match(url,/trip-detail/);assert.match(url,/inviteGuide=1/);assert.match(url,/dateFailed=1/)
+ p.setData({name:'东京',myTripName:'鸡',startDate:'2026-10-26'});await p.createTrip();assert.equal(calls,1);assert.match(url,/trip-detail/);assert.match(url,/inviteGuide=1/);assert.match(url,/dateFailed=1/)
 })
 module.exports={page}
 
 test('repeated creation reuses the created trip after a navigation failure',async()=>{
  let calls=0,ids=[];
  const p=page('trip-create',{listTrips:async()=>[],createTrip:async(n,c,id)=>{calls++;ids.push(id);return {id:'created',name:n,default_currency:c}}},{redirectTo(){}});
- p.setData({name:'东京'});await p.createTrip();await p.createTrip();assert.equal(calls,1);assert.match(ids[0],/^[0-9a-f-]{36}$/);
+ p.setData({name:'东京',myTripName:'鸡'});await p.createTrip();await p.createTrip();assert.equal(calls,1);assert.match(ids[0],/^[0-9a-f-]{36}$/);
 });
 
 test('an older home refresh cannot replace fresh balances used by sorting and filtering',async()=>{

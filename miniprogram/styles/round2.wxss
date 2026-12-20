@@ -33,6 +33,7 @@ button::after { border:0; }
 .sheet-cover { position:fixed; z-index:50; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; }
 .sheet { width:100%; box-sizing:border-box; background:var(--bg-surface); border-radius:40rpx 40rpx 0 0; padding:36rpx 40rpx calc(36rpx + env(safe-area-inset-bottom)); max-height:80vh; overflow:auto; }
 .sheet-option { padding:28rpx 8rpx; border-bottom:1rpx solid var(--bg-subtle); font-size:var(--font-body); }
+.chevron{width:12px;height:12px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-4px;flex-shrink:0;box-sizing:border-box}
 
 .primary:disabled{background:var(--bg-disabled);color:var(--text-placeholder)}
 .amount-input,.hero-value,.summary-value,.transfer-amount,.table-row,.t-amount{font-variant-numeric:tabular-nums}

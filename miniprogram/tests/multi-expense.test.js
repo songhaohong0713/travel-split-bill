@@ -9,7 +9,7 @@ const plain=v=>JSON.parse(JSON.stringify(v))
 
 test('an even split among the ticked people is written as exact amounts',()=>{
  const rows=f.previewRows(base)
- assert.deepEqual(rows.map(r=>[r.label,r.originalText,r.convertedText]),[['我','2,000 JPY','≈ ¥85.00'],['小林','2,000 JPY','≈ ¥85.00'],['阿周','2,000 JPY','≈ ¥85.00'],['Mia','不参与','']])
+ assert.deepEqual(rows.map(r=>[r.label,r.originalText,r.convertedText]),[['我','2,000 JPY','≈ 85.00 CNY'],['小林','2,000 JPY','≈ 85.00 CNY'],['阿周','2,000 JPY','≈ 85.00 CNY'],['Mia','不参与','']])
  const payload=f.buildPayload(base),item=payload.expenses[0].items[0]
  assert.deepEqual(payload.participants,['me','lin','zhou'])
  assert.deepEqual(item.allocation_amounts,{me:'2000',lin:'2000',zhou:'2000'})
@@ -70,7 +70,7 @@ test('the page ticks people, keeps at least one, and fills the last custom amoun
  const p=loadExpense()
  assert.equal(p.data.multiMembers,true)
  assert.equal(p.data.sharerCount,3)
- assert.equal(p.data.shareNote,'你付了全部 6,000 JPY，小林、阿周各应还你 ¥85.00')
+ assert.equal(p.data.shareNote,'3 人平分，小林、阿周各应还你 ≈ 85.00 CNY')
  assert.deepEqual(p.data.faces.map(x=>[x.label,x.shared,x.payer]),[['我',true,true],['小林',true,false],['阿周',true,false],['Mia',false,false]])
  const who=require('../services/multi-bill').people(members.map(m=>({id:m.id,nickname:m.label,is_current:m.id==='me',is_placeholder:!!m.placeholder})),'me')
  assert.deepEqual(p.data.faces.map(x=>x.color),['我','小林','阿周','Mia'].map((_,i)=>who[members[i].id].color))

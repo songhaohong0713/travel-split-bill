@@ -214,6 +214,16 @@ test('two-person copy still uses the day expense count and total',()=>{
  assert.equal(text,'测试 · 12月20日 周日\n鸡 应付 驴 ¥124.55\n（1 笔消费，共 50,000 KRW）\n付完请在驴行迹里点「我已付款」')
 })
 
+test('makeup-only two-person copy names the source day instead of zero expenses',()=>{
+ const text=bill.copyBillText({tripName:'202611 深圳',title:'11月9日 周一',fromName:'驴',toName:'鸡',amountText:'¥0.04',expenseCount:0,original:'',recording:false,carryDates:['2026-11-07']})
+ assert.equal(text,'202611 深圳 · 11月9日 周一\n驴 应付 鸡 ¥0.04\n（11月7日 补记的消费转到这天结清）\n付完请在驴行迹里点「我已付款」')
+})
+
+test('two-person copy mentions makeup when the day also has expenses',()=>{
+ const text=bill.copyBillText({tripName:'202611 深圳',title:'11月9日 周一',fromName:'驴',toName:'鸡',amountText:'¥10.00',expenseCount:1,original:'¥10.00',recording:false,carryDates:['2026-11-07']})
+ assert.match(text,/另含 11月7日 补差/)
+})
+
 test('multi-person copy writes the payer share for a single payee',()=>{
  const text=bill.copyMultiBillText({tripName:'测试',title:'12月20日 周日',dates:['2026-12-20'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:false,
   ledger:copyLedger([{date:'2026-12-20',groups:[copyGroup('35.00','120.00')],carry_entries:[]}]),
