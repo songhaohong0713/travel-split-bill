@@ -4,7 +4,16 @@
 const money = require('./money')
 const paymentStatus = require('./payment-status')
 
-const PALETTE = ['#B5523B', '#4A5A7A', '#8A6D1F', '#6B4E7A', '#3E6E73', '#7A5A44']
+// Neutral member colors. Brand green stays reserved for 我 and receivable amounts.
+const PALETTE = ['#3F4C59', '#5A6570', '#4A5550', '#5C564E', '#4B5563', '#63605A']
+
+// Member id is the user id, so the same person keeps one color on every trip.
+function colorForMember(id) {
+  const key = String(id || '')
+  let hash = 0
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0
+  return PALETTE[hash % PALETTE.length]
+}
 
 function people(members, currentId) {
   const others = (members || []).filter((m) => String(m.id) !== String(currentId))
@@ -21,7 +30,7 @@ function people(members, currentId) {
       // "你 → 小林" in sentences, "我" in the avatar.
       speak: current ? '你' : name,
       initial: current ? '我' : Array.from(name)[0],
-      color: current ? '#2F5D4E' : PALETTE[others.indexOf(m) % PALETTE.length],
+      color: current ? '#2F5D4E' : colorForMember(id),
     }
   }
   return byId
@@ -237,4 +246,4 @@ function onlyMine(rows, on) {
   return on ? rows.filter((r) => r.mine) : rows
 }
 
-module.exports = { people, transferRow, confirmation, splitRows, dayView, onlyMine, sameTransfer, PALETTE }
+module.exports = { people, colorForMember, transferRow, confirmation, splitRows, dayView, onlyMine, sameTransfer, PALETTE }

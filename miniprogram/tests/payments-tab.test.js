@@ -27,12 +27,38 @@ test('the tab groups transfers by what the user has to do (07)',()=>{
  const [zhou,mia]=r.groups[2].rows
  assert.deepEqual(zhou.actions.map(a=>a.kind),['remind'])
  assert.deepEqual([mia.place,mia.actions.map(a=>a.label)],['占位成员 · 可代为标记',['标记已收']])
- // Offsets are nobody's money; the badge counts what waits on the user.
+ // Offsets are nobody's money; the badge counts every row in the two action groups.
  assert.equal(r.groups.flatMap(g=>g.rows).some(x=>x.amount==='0.00'),false)
- assert.equal(r.count,2)
- assert.equal(r.subtitle,'所有旅行汇总 · 2 件事等你处理')
+ assert.equal(r.count,3)
+ assert.equal(r.count,r.groups[0].rows.length+r.groups[1].rows.length)
+ assert.equal(view.actionCount(summary),r.count)
+ assert.equal(r.subtitle,'所有旅行汇总 · 3 件事等你处理')
  assert.deepEqual(r.receivable,{text:'¥486.00',note:'3 笔 · 1 段旅行'})
  assert.deepEqual(r.payable,{text:'¥212.50 / 500 JPY',note:'2 笔 · 1 段旅行'})
+})
+
+test('a marked payment stays in 等你确认收款 and the todo count matches both action groups',()=>{
+ const walkthrough={trips:[
+  {id:'a',pending:[
+   {currency:'CNY',amount:'255.33',from_participant_id:'lu',to_participant_id:'me',direction:'receivable',status:'marked',mark:{id:'m1',marked_by:'lu',marked_at:'2026-10-02T01:55:00',dates:['2026-10-02']},dates:['2026-10-02']},
+   {currency:'CNY',amount:'174.90',from_participant_id:'lu',to_participant_id:'me',direction:'receivable',status:'marked',mark:{id:'m2',marked_by:'lu',marked_at:'2026-10-05T01:55:00',dates:['2026-10-05']},dates:['2026-10-05']}]},
+  {id:'b',pending:[
+   {currency:'CNY',amount:'80.00',from_participant_id:'me',to_participant_id:'lu',direction:'payable',status:'pending',mark:null,dates:['2026-10-06']},
+   {currency:'CNY',amount:'40.00',from_participant_id:'me',to_participant_id:'lu',direction:'payable',status:'marked',mark:{id:'m3',marked_by:'me',marked_at:'2026-10-07T09:00:00',dates:['2026-10-07']},dates:['2026-10-07']}]}]}
+ const walkthroughTrips=[{id:'a',name:'1002札幌'},{id:'b',name:'1005'}]
+ const walkthroughMembers={a:[{id:'me',is_current:true},{id:'lu',nickname:'驴'}],b:[{id:'me',is_current:true},{id:'lu',nickname:'驴'}]}
+ const r=view.build({summary:walkthrough,trips:walkthroughTrips,membersByTrip:walkthroughMembers,now})
+ assert.deepEqual(r.groups.map(g=>g.title),['等你确认收款 · 2','你要付 · 2'])
+ assert.equal(r.groups[0].rows.every(row=>row.actions.some(a=>a.kind==='confirm')),true)
+ assert.equal(r.count,4)
+ assert.equal(r.count,r.groups[0].rows.length+r.groups[1].rows.length)
+ assert.equal(view.actionCount(walkthrough),4)
+ assert.equal(r.subtitle,'所有旅行汇总 · 4 件事等你处理')
+ const bill=require('../services/multi-bill')
+ assert.equal(r.groups[0].rows[0].other.color,bill.colorForMember('lu'))
+ assert.equal(r.groups[1].rows[0].other.color,bill.colorForMember('lu'))
+ assert.notEqual(r.groups[0].rows[0].other.color,'#B5523B')
+ assert.notEqual(r.groups[0].rows[0].other.color,'#2F5D4E')
 })
 
 test('nothing to do hides the groups and says so',()=>{
@@ -56,7 +82,7 @@ test('the page confirms a marked receipt with its mark and refreshes the badge',
  const p=loadPage(api)
  await p.onShow()
  assert.equal(p.data.groups.length,3)
- assert.deepEqual([...p.calls.find(c=>c[0]==='badge')],['badge','2'])
+ assert.deepEqual([...p.calls.find(c=>c[0]==='badge')],['badge','3'])
  const key=p.data.groups[0].rows[0].key
  await p.act({currentTarget:{dataset:{key,kind:'confirm'}}})
  const [,trip,body]=sent.find(s=>s[0]==='confirm')

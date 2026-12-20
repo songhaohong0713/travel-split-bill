@@ -3,8 +3,7 @@
 .transfer-row{display:flex;align-items:center;justify-content:space-between;gap:16rpx;background:var(--bg-page);border-radius:28rpx;padding:28rpx 24rpx;}
 .transfer-row.paid{color:var(--brand-green);}
 .people{display:flex;align-items:center;gap:18rpx;}
-.avatar{background:var(--brand-green-subtle);color:var(--brand-green);max-width:120rpx;min-width:64rpx;padding:0 6rpx;height:72rpx;line-height:72rpx;text-align:center;border-radius:50%;font-size:var(--font-hint);overflow:hidden;white-space:nowrap;}
-.avatar.dark{background:var(--text-primary);color:var(--bg-surface);}
+.avatar{background:var(--brand-green);color:#fff;max-width:120rpx;min-width:64rpx;padding:0 6rpx;height:72rpx;line-height:72rpx;text-align:center;border-radius:50%;font-size:var(--font-hint);overflow:hidden;white-space:nowrap;flex-shrink:0;}
 .transfer-amount{text-align:right;font-size:var(--font-amount);font-weight:var(--weight-amount);}
 .transfer-amount .muted{font-weight:400;}
 .transfer-direction{margin:24rpx 0;}
@@ -24,7 +23,6 @@
 .carry-row{margin-top:20rpx;font-size:var(--font-body);}
 .revoke-link{color:var(--status-danger);text-decoration:underline;font-size:var(--font-label)}
 .remind{background:var(--brand-green-subtle);color:var(--brand-green)}
-.avatar.self{background:var(--brand-green-border);color:var(--brand-green);border:2rpx solid var(--brand-green);flex-shrink:0}
 .transfer-direction{overflow-wrap:anywhere}
 .people{flex-shrink:0}
 .transfer-row{flex-wrap:wrap}

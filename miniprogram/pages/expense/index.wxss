@@ -3,7 +3,7 @@
 
 .item-currency{flex-shrink:0;font-size:var(--font-hint)}.ocr-progress{padding:24rpx 40rpx}.ocr-progress .text-button{margin-top:12rpx}
 
-.share-preview .avatar{background:var(--text-primary);color:var(--bg-surface)}.share-preview .avatar-self{background:var(--brand-green-border);color:var(--brand-green);border:2rpx solid var(--brand-green)}.share-name{min-width:0;overflow-wrap:anywhere}
+.share-preview .avatar{background:var(--brand-green);color:#fff}.share-name{min-width:0;overflow-wrap:anywhere}
 
 /* Trips of three or more members. */
 .payer-field{padding:24rpx 0;border-bottom:1rpx solid var(--bg-subtle)}.faces{white-space:nowrap;margin-top:20rpx}
