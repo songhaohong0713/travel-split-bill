@@ -1,6 +1,7 @@
 const api=require('../../services/api')
 const view=require('../../services/payments-view')
 const settle=require('../../services/settle-actions')
+const ui=require('../../services/ledger-view')
 
 Page({
  data:{loading:true,error:'',groups:[],receivable:null,payable:null,subtitle:'',busy:false,empty:false},
@@ -39,6 +40,15 @@ wx.showToast&&wx.showToast({title:kind==='paid'&&!row.view.to.placeholder?'已�
   catch(err){this.setData({error:err.message||'操作失败，请刷新后重试'})}
   finally{this.setData({busy:false})
 await this.load()}
+ },
+ async revokeMark(e){
+  const row=this.row(e)
+  if(!row || !row.markId || this.data.busy)return
+  if(!await ui.confirm('撤销后对方会看到这笔回到待付款。','撤销付款标记？'))return
+  this.setData({busy:true,error:''})
+  try{await api.revokePayerMark(row.tripId,row.markId)}
+  catch(err){this.setData({error:err.message||'撤销失败'})}
+  finally{this.setData({busy:false});await this.load()}
  },
  openTrip(e){const row=this.row(e)
 if(row)wx.navigateTo({url:`/pages/trip-detail/index?tripId=${encodeURIComponent(row.tripId)}&name=${encodeURIComponent(row.tripName)}`})},

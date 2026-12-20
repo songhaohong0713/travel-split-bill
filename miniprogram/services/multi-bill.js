@@ -2,6 +2,7 @@
 // Pure functions: the page passes in the ledger, members and the day, and
 // renders what comes back. Two-member trips keep their own layout.
 const money = require('./money')
+const paymentStatus = require('./payment-status')
 
 const PALETTE = ['#B5523B', '#4A5A7A', '#8A6D1F', '#6B4E7A', '#3E6E73', '#7A5A44']
 
@@ -97,11 +98,17 @@ function transferRow(row, { who, current, payments, marks, now }) {
     view.markId = row.mark_id
     view.markDates = mark.dates || days
     view.note = `${marker.current ? '你' : marker.name} ${timeLabel(mark.marked_at, now)} 标记已付款`
+    const names = { [from && from.id]: from && (from.current ? '' : from.name), [to.id]: to.current ? '' : to.name }
+    const currentId = current || (from && from.current && from.id) || (to.current && to.id) || ''
+    const status = paymentStatus.transferStatus({ ...row, status: 'marked', mark }, { currentId, names, now })
+    view.statusLabel = status.label
+    view.note = (from && from.current) || to.current ? status.markedNote : `${marker.current ? '你' : marker.name} ${status.markedNote}`.trim()
+    view.noteTone = 'muted'
     if (to.current) {
-      view.subtitle = '等你确认收款'
+      view.subtitle = status.label
       view.actions = [{ kind: 'confirm', label: '确认已收款', primary: true }]
     } else {
-      view.subtitle = `等${to.name}确认收款`
+      view.subtitle = from && from.current ? status.label : `等${to.name}确认收款`
       if (marker.current) view.revokeMark = true
     }
     return view
@@ -113,10 +120,12 @@ function transferRow(row, { who, current, payments, marks, now }) {
     return view
   }
   if (from.current) {
-    view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : '待你付款'
+    view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : '待付款'
+    view.statusLabel = '待付款'
     view.actions = [{ kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
   } else if (to.current) {
-    view.subtitle = from.placeholder ? '占位成员' : `待${from.name}付款`
+    view.subtitle = from.placeholder ? '占位成员' : '待对方付款'
+    view.statusLabel = from.placeholder ? '占位成员' : '待对方付款'
     view.actions = from.placeholder
       ? [{ kind: 'receivedFromPlaceholder', label: '标记已收' }]
       : [{ kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
@@ -210,7 +219,7 @@ function dayView({ ledger, members, currentId, date, records, now = new Date() }
   return {
     day,
     status,
-    statusLabel: { recording: '记录中', pending: '待结清', settled: '已结清', invalid: '需补全' }[status] || '',
+    statusLabel: paymentStatus.dayStatusLabel(day, { currentId, names: Object.fromEntries(Object.values(known).map((p) => [p.id, p.current ? '' : p.name])), marks: ledger.payer_marks, now }) || ({ recording: '记录中', pending: '待结清', settled: '已结清', invalid: '需补全' }[status] || ''),
     rows,
     transferSummary: `共 ${rows.length} 笔 · 已结清 ${settled} 笔`,
     splits: day ? splitRows(day, who, order) : [],

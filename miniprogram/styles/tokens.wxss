@@ -1,4 +1,4 @@
-/* 旅账 v2 设计 token —— 由 tokens.json 生成。1px(设计稿) = 2rpx */
+/* 旅账文字与间距：375 宽设计稿，1px = 2rpx。次要文字 #6B6A64。 */
 page {
   --bg-page: #F6F4F0;
   --bg-surface: #FFFFFF;
@@ -25,11 +25,16 @@ page {
   --radius-pill: 999rpx;
   --space-page-x: 48rpx;
   --space-page-top: 24rpx;
-  --space-section-gap: 32rpx;
-  --space-form-section-gap: 28rpx;
+  --space-section: 48rpx;
+  --space-section-gap: 48rpx;
+  --space-section-title: 24rpx;
+  --space-field: 32rpx;
+  --space-form-section-gap: 32rpx;
   --space-card-pad: 40rpx;
   --space-list-card-pad: 36rpx;
-  --space-label-gap: 12rpx;
+  --space-label-gap: 8rpx;
+  --space-label-value: 8rpx;
+  --space-value-hint: 8rpx;
   --space-list-end-gap: 56rpx;
   --size-button-l-h: 108rpx;
   --size-button-s-h: 88rpx;
@@ -41,24 +46,43 @@ page {
   --size-avatar-s: 56rpx;
   --size-switch-w: 88rpx;
   --size-switch-h: 52rpx;
+  --font-page: 56rpx;
+  --font-amount: 56rpx;
+  --font-section: 34rpx;
+  --font-body: 30rpx;
+  --font-label: 26rpx;
+  --font-hint: 24rpx;
+  --font-button: 30rpx;
+  --weight-page: 600;
+  --weight-amount: 600;
+  --weight-section: 600;
+  --weight-body: 400;
+  --weight-label: 500;
+  --weight-hint: 400;
+  --weight-button: 600;
   --font-family: -apple-system, "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif;
   background: var(--bg-page);
   color: var(--text-primary);
   font-family: var(--font-family);
+  font-size: var(--font-body);
+  font-weight: var(--weight-body);
 }
+
+.t-page, .t-title-page { font-size: var(--font-page); line-height: 78rpx; font-weight: var(--weight-page); color: var(--text-primary); }
+.t-amount, .t-amount-page { font-size: var(--font-amount); line-height: 78rpx; font-weight: var(--weight-amount); font-variant-numeric: tabular-nums; }
+.t-section, .t-title-card { font-size: var(--font-section); line-height: 48rpx; font-weight: var(--weight-section); color: var(--text-primary); }
+.t-body { font-size: var(--font-body); line-height: 44rpx; font-weight: var(--weight-body); color: var(--text-primary); }
+.t-label, .t-caption { font-size: var(--font-label); line-height: 36rpx; font-weight: var(--weight-label); color: var(--text-secondary); }
+.t-hint, .t-caption-s { font-size: var(--font-hint); line-height: 34rpx; font-weight: var(--weight-hint); color: var(--text-secondary); }
+.t-button { font-size: var(--font-button); line-height: 44rpx; font-weight: var(--weight-button); }
 
 .t-amount-xl { font-size: 96rpx; line-height: 134rpx; font-weight: 700; }
 .t-amount-l { font-size: 88rpx; line-height: 124rpx; font-weight: 700; }
 .t-amount-m { font-size: 72rpx; line-height: 100rpx; font-weight: 700; }
-.t-title-page { font-size: 56rpx; line-height: 78rpx; font-weight: 700; }
 .t-amount-s { font-size: 44rpx; line-height: 62rpx; font-weight: 700; }
-.t-title-card { font-size: 34rpx; line-height: 48rpx; font-weight: 700; }
 .t-nav-title { font-size: 34rpx; line-height: 48rpx; font-weight: 500; }
 .t-body-l { font-size: 32rpx; line-height: 44rpx; font-weight: 500; }
-.t-body { font-size: 30rpx; line-height: 44rpx; font-weight: 400; }
 .t-body-s { font-size: 28rpx; line-height: 40rpx; font-weight: 400; }
-.t-caption { font-size: 26rpx; line-height: 36rpx; font-weight: 400; }
-.t-caption-s { font-size: 24rpx; line-height: 34rpx; font-weight: 400; }
 .t-micro { font-size: 22rpx; line-height: 30rpx; font-weight: 500; }
 
 .num { font-variant-numeric: tabular-nums; }

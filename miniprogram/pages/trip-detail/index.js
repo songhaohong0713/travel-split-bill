@@ -4,6 +4,7 @@ const money=require('../../services/money')
 const offline=require('../../services/offline-trips')
 const timezoneOptions=Array.from({length:105},(_,i)=>{const offset=720-i*15,minutes=Math.abs(offset);return {offset,label:'UTC'+(offset<=0?'+':'-')+String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}})
 const {memberLabelMap}=require('../../services/member-labels')
+const paymentStatus=require('../../services/payment-status')
 const MAX_MEMBERS=6
 Page({
   data:{dayCount:0,hasSummary:false,tripId:'',name:'',currency:'CNY',subtitle:'',days:[],summary:[],pendingDays:0,isOwner:false,memberCount:1,loading:true,error:'',inviteOpen:false,invitePath:'',inviting:false,inviteError:'',dateOpen:false,startDate:'',endDate:'',cadence:'daily',savedCadence:'daily',placeholderName:'',memberError:'',canAddMember:false,addingMember:false},
@@ -33,7 +34,10 @@ Page({
         const list=records.filter(r=>r.occurred_at===day.date)
         const open=(day.pending || []).filter(p=>Number(p.amount)>0),pending=open.filter(mine)
         const paid=ledger.payments.filter(p=>!p.revoked_at && p.allocations.some(a=>a.date===day.date))
-        return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel:{recording:'记录中',pending:!pending.length?'待结清':pending.some(p=>p.to_participant_id===current)?'待收款':'待付款',settled:'已结清',invalid:'需补全'}[day.status],balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
+        const names=paymentStatus.namesFromMembers(members)
+        const statusLabel=paymentStatus.dayStatusLabel(day,{currentId:current,names,marks:ledger.payer_marks}) || {recording:'记录中',pending:!pending.length?'待结清':'待付款',settled:'已结清',invalid:'需补全'}[day.status]
+        const statusTone=day.status==='pending'?(paymentStatus.aggregateStatus((day.transfers && day.transfers.length?day.transfers:pending).map(t=>paymentStatus.preferBackendStatus(t,ledger.payer_marks,[day.date])),{currentId:current,names}).tone || 'pending'):day.status
+        return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel,statusTone,balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
       })
       const card=ui.tripCard(trip,{day_count:days.length})
       this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError:ledger.compatibilityError || ledger.summary_error || '',heroState:ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled',pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete})
