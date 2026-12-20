@@ -3,11 +3,38 @@ const ui=require('../../services/ledger-view')
 const money=require('../../services/money')
 const offline=require('../../services/offline-trips')
 const timezoneOptions=Array.from({length:105},(_,i)=>{const offset=720-i*15,minutes=Math.abs(offset);return {offset,label:'UTC'+(offset<=0?'+':'-')+String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')}})
+function timezoneLabel(offset){
+  if(offset==null || Number(offset)===480)return '北京时间（UTC+8）'
+  const found=timezoneOptions.find(t=>t.offset===Number(offset))
+  return found?found.label:'北京时间（UTC+8）'
+}
+function paidTotal(payments){
+  const active=(payments || []).filter(p=>!p.revoked_at)
+  const byCurrency={}
+  for(const p of active)(byCurrency[p.currency] ||= []).push(p.amount)
+  const text=Object.entries(byCurrency).map(([c,amounts])=>money.formatMoney(c,money.sum(amounts,c))).join(' / ')
+  return text || money.formatMoney('CNY','0')
+}
+function tripOngoing(trip, now=ui.today()){
+  if(trip.end_date)return trip.end_date>=now && (!trip.start_date || trip.start_date<=now)
+  if(trip.start_date)return trip.start_date<=now
+  return true
+}
+function heroCopy({heroState,trip,cadence,dayCount,payments,compatibilityError}){
+  if(heroState==='unavailable')return {heroTitle:'待核对',heroSubtitle:compatibilityError || ''}
+  if(heroState==='invalid')return {heroTitle:'需补全',heroSubtitle:'请打开对应日期修正消费'}
+  if(heroState==='empty')return {heroTitle:'还没有消费',heroSubtitle:'记下第一笔消费后自动生成日账单'}
+  const ongoing=tripOngoing(trip)
+  if(heroState==='recording' || (heroState==='settled' && ongoing)){
+    return {heroTitle:'都结清了',heroSubtitle:cadence==='trip'?'旅行结束后一起结清':'今天的账明天可以结清'}
+  }
+  return {heroTitle:'都结清了',heroSubtitle:`共 ${dayCount} 天 · 已转 ${paidTotal(payments)}`}
+}
 const {memberLabelMap}=require('../../services/member-labels')
 const paymentStatus=require('../../services/payment-status')
 const MAX_MEMBERS=6
 Page({
-  data:{dayCount:0,hasSummary:false,tripId:'',name:'',currency:'CNY',subtitle:'',days:[],summary:[],pendingDays:0,isOwner:false,memberCount:1,loading:true,error:'',inviteOpen:false,invitePath:'',inviting:false,inviteError:'',dateOpen:false,startDate:'',endDate:'',cadence:'daily',savedCadence:'daily',placeholderName:'',memberError:'',canAddMember:false,addingMember:false},
+  data:{dayCount:0,hasSummary:false,tripId:'',name:'',currency:'CNY',subtitle:'',days:[],summary:[],pendingDays:0,isOwner:false,memberCount:1,loading:true,error:'',inviteOpen:false,invitePath:'',inviting:false,inviteError:'',dateOpen:false,startDate:'',endDate:'',savedStartDate:'',savedEndDate:'',cadence:'daily',savedCadence:'daily',nickname:'',savedNickname:'',placeholderName:'',memberError:'',canAddMember:false,addingMember:false,manageOpen:false,sheetScrolled:false,heroTitle:'',heroSubtitle:''},
   async onLoad(q){
     this.setData({tripId:q.tripId,name:decodeURIComponent(q.name || ''),currency:q.currency || 'CNY'})
     await this.reload()
@@ -22,7 +49,8 @@ Page({
       const trip=trips.find(t=>t.id===this.data.tripId)
       if(!trip)throw {message:'旅行不存在或你尚未加入'}
       for(const record of records)record.ledger_summary=(ledger.expense_summaries || []).find(x=>x.id===record.id)
-      this.setData({timezoneOffset:trip.timezone_offset_minutes,timezoneNeedsSetup:trip.timezone_offset_minutes==null,timezoneLabels:timezoneOptions.map(t=>t.label),timezoneLabel:(timezoneOptions.find(t=>t.offset===trip.timezone_offset_minutes)||{label:'待创建者补设'}).label,memberRows:members.map(m=>({...m,label:m.is_current?'我':m.nickname || '同行人',role:m.is_placeholder?'占位成员':m.is_owner?'创建者':'成员',removable:!!m.is_placeholder})),canAddMember:members.length<MAX_MEMBERS && !offline.isLocalTrip(this.data.tripId),cadence:trip.settlement_cadence || 'daily',savedCadence:trip.settlement_cadence || 'daily',nickname:(members.find(m=>m.is_current) || {}).nickname || '',draftName:trip.name});const labels=memberLabelMap(members)
+      const nickname=(members.find(m=>m.is_current) || {}).nickname || ''
+      this.setData({timezoneOffset:trip.timezone_offset_minutes,timezoneNeedsSetup:trip.timezone_offset_minutes==null,timezoneLabels:timezoneOptions.map(t=>t.label),timezoneLabel:timezoneLabel(trip.timezone_offset_minutes),memberRows:members.map(m=>({...m,label:m.is_current?'我':m.nickname || '同行人',role:m.is_placeholder?'占位成员':m.is_owner?'创建者':'成员',removable:!!m.is_placeholder})),canAddMember:members.length<MAX_MEMBERS && !offline.isLocalTrip(this.data.tripId),cadence:trip.settlement_cadence || 'daily',savedCadence:trip.settlement_cadence || 'daily',nickname,savedNickname:nickname,draftName:trip.name});const labels=memberLabelMap(members)
       const current=(members.find(m=>m.is_current) || {}).id
       const describe=p=>p.to_participant_id===current ? (labels[p.from_participant_id] || '同行人')+'待付你' : '你待付'+(labels[p.to_participant_id] || '同行人')
       // With three or more members some transfers are between others.
@@ -40,7 +68,10 @@ Page({
         return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel,statusTone,balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
       })
       const card=ui.tripCard(trip,{day_count:days.length})
-      this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError:ledger.compatibilityError || ledger.summary_error || '',heroState:ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled',pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete})
+      const compatibilityError=ledger.compatibilityError || ledger.summary_error || ''
+      const heroState=ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled'
+      const hero=heroCopy({heroState,trip,cadence:trip.settlement_cadence || 'daily',dayCount:days.length,payments:ledger.payments,compatibilityError})
+      this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',savedStartDate:trip.start_date || '',savedEndDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError,heroState,heroTitle:hero.heroTitle,heroSubtitle:hero.heroSubtitle,pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete,tripOngoing:tripOngoing(trip)})
       this.loaded=true
     }catch(e){this.setData({loading:false,error:e.message || '账单暂时无法加载，请重试',})}
   },
@@ -58,8 +89,23 @@ Page({
   },
   closeInvite(){if(wx.setStorageSync)wx.setStorageSync('invite-dismissed:'+this.data.tripId,true);this.setData({inviteOpen:false})},
   onShareAppMessage(){return {title:`邀请你加入「${this.data.name}」一起记账`,path:this.data.invitePath || ui.tripUrl({id:this.data.tripId,name:this.data.name,default_currency:this.data.currency})}},
-  menu(){this.setData({manageOpen:true,draftName:this.data.name})},
-  closeManage(){this.setData({manageOpen:false})},
+  menu(){this.setData({manageOpen:true,sheetScrolled:false,draftName:this.data.name,nickname:this.data.savedNickname,cadence:this.data.savedCadence,startDate:this.data.savedStartDate,endDate:this.data.savedEndDate,error:''})},
+  onSheetScroll(e){const scrolled=Number(e.detail && e.detail.scrollTop)>0;if(scrolled!==this.data.sheetScrolled)this.setData({sheetScrolled:scrolled})},
+  hasUnsavedManage(){
+    return this.data.cadence!==this.data.savedCadence
+      || String(this.data.nickname || '')!==String(this.data.savedNickname || '')
+      || (this.data.isOwner && String(this.data.draftName || '').trim()!==String(this.data.name || ''))
+      || (this.data.isOwner && (this.data.startDate!==this.data.savedStartDate || this.data.endDate!==this.data.savedEndDate))
+  },
+  async closeManage(){
+    if(this.data.managing)return
+    if(this.hasUnsavedManage()){
+      const discard=await ui.confirm('关闭后未保存的结清节奏或昵称会丢失。','有未保存的修改')
+      if(!discard)return
+      this.setData({cadence:this.data.savedCadence,nickname:this.data.savedNickname,draftName:this.data.name,startDate:this.data.savedStartDate,endDate:this.data.savedEndDate})
+    }
+    this.setData({manageOpen:false,sheetScrolled:false})
+  },
   onDraftName(e){this.setData({draftName:e.detail.value})},
   async setTimezone(e){
     if(!this.data.isOwner||!this.data.timezoneNeedsSetup||this.data.managing)return;

@@ -52,6 +52,42 @@ test('trip hero distinguishes recording, empty and unavailable summaries',async(
  a.getLedger=async()=>({days:[],payments:[],summary:[],compatibilityError:'服务版本不匹配'});await p.reload();assert.equal(p.data.heroState,'unavailable');assert.equal(p.data.hasSummary,false);
 });
 
+test('legacy trips show Beijing time and settings close asks before discarding edits',async()=>{
+ const a=api();a.listTrips=async()=>[{id:'t',name:'东京',default_currency:'CNY',member_count:2,is_owner:false,timezone_offset_minutes:null,settlement_cadence:'daily'}];
+ a.listTripMembers=async()=>[{id:'a',is_current:true,nickname:'鸡'},{id:'b',is_owner:true,nickname:'驴'}];
+ const shown=[];const p=page(a,{showModal:o=>{shown.push(o);o.success({confirm:false})}});
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.timezoneLabel,'北京时间（UTC+8）');
+ p.menu();p.onNickname({detail:{value:'小鸡'}});await p.closeManage();
+ assert.equal(p.data.manageOpen,true);assert.equal(shown[0].title,'有未保存的修改');
+ p.setData({nickname:'鸡'});await p.closeManage();assert.equal(p.data.manageOpen,false);
+});
+
+test('finished settled trips write the day count and transferred total',async()=>{
+ const a=api();a.listTrips=async()=>[{id:'t',name:'深圳',default_currency:'CNY',member_count:2,is_owner:true,start_date:'2026-11-05',end_date:'2026-11-09',settlement_cadence:'daily'}];
+ a.listTripMembers=async()=>[{id:'a',is_current:true},{id:'b'}];
+ a.listExpenses=async()=>[{id:'r',occurred_at:'2026-11-08',payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}}];
+ a.getLedger=async()=>({members:['a','b'],days:[{date:'2026-11-08',status:'settled',count:1,pending:[]},{date:'2026-11-07',status:'settled',count:1,pending:[]}],summary:[],payments:[{currency:'CNY',amount:'1026.00',allocations:[{date:'2026-11-08',amount:'1026.00'}]}]});
+ const p=page(a);await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'共 2 天 · 已转 ¥1,026.00');
+});
+
+test('create page and settings sheet drop the old invite card and extra hints',()=>{
+ const create=fs.readFileSync(path.join(__dirname,'../pages/trip-create/index.wxml'),'utf8');
+ assert.doesNotMatch(create,/invite-hint|创建并邀请同行人|创建后可在旅行设置里修改/);
+ assert.match(create,/创建旅行/);assert.match(create,/稍后|名称之外都可以稍后再改/);
+ const detail=fs.readFileSync(path.join(__dirname,'../pages/trip-detail/index.wxml'),'utf8');
+ assert.match(detail,/sheet-handle/);assert.match(detail,/sheet-close/);assert.match(detail,/bindscroll="onSheetScroll"/);
+ assert.match(detail,/创建者可改/);assert.match(detail,/结算币种 \{\{currency\}\} · 时区 \{\{timezoneLabel\}\}/);
+ assert.doesNotMatch(detail,/不含今天|待创建者补设|只有创建者可以修改|添加和删除立即生效/);
+ assert.match(detail,/dayCount.*天.*expenseCount.*笔/);
+ const home=fs.readFileSync(path.join(__dirname,'../pages/trips/index.wxss'),'utf8');
+ assert.match(home,/padding-bottom:calc\(280rpx/);
+ const bill=fs.readFileSync(path.join(__dirname,'../pages/day-bill/index.wxml'),'utf8');
+ assert.match(bill,/应付/);assert.match(bill,/已隐藏 \{\{hiddenMineCount\}\} 笔与你无关的转账/);
+ assert.doesNotMatch(bill,/这段旅行还没有设置时区/);
+});
+
  test('only an owner can set a legacy trip timezone and cancellation does not write',async()=>{
  const a=api();let writes=0;a.setTripTimezone=async()=>writes++;let allow=false;
  const p=page(a,{showModal:o=>o.success({confirm:allow})});p.reload=async()=>{};p.setData({tripId:'t',isOwner:false,timezoneNeedsSetup:true});
