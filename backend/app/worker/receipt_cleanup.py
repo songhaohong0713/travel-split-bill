@@ -5,7 +5,7 @@ import logging
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.receipt_files import drain_cleanup
+from app.core.receipt_files import drain_cleanup, sweep_inbox
 from app.db.session import SessionLocal
 from app.providers.cloudbase_pg import CloudBasePgClient
 from app.providers.receipt_storage import ReceiptStorage
@@ -21,6 +21,7 @@ async def cleanup_loop(application):
                     session,
                     application.state.receipt_storage,
                 )
+                await sweep_inbox(application.state.receipt_storage)
         except SQLAlchemyError:
             logging.getLogger(__name__).warning(
                 "receipt_cleanup_database_retry_pending"

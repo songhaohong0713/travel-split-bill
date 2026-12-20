@@ -98,3 +98,14 @@ A claim cannot be undone: it rewrites the placeholder's id into the claimer's
 across one trip and deletes the placeholder's user row. Take a backup before
 the first claim in production. An archive exported before this migration is
 refused by a migrated database (`SCHEMA_MISMATCH`).
+
+For receipt fileID preview, apply `20261219010000_receipt_share.sql` before
+deploying the matching backend. It creates bucket `receipt-share`, the inbox
+and view policies, and `receipt_view_copies`, and it extends
+`tsb_queue_receipt_delete` so deleting a receipt also queues its view copies.
+The previous backend does not read that table. The matching backend answers
+503 on preview if the table is missing. This PostgreSQL environment enforces
+storage access with those RLS policies. `infra/cloudbase/storage-security-rules.json`
+is the traditional-mode JSON rule and is not what this database applies.
+Before relying on the view policy, run `SELECT pg_typeof(auth.uid()), auth.uid();`
+and confirm the value is the WeChat openid.

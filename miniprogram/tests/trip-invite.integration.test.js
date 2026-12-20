@@ -8,8 +8,8 @@ function loadApi(calls, wxOverrides = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "services", "api.js"), "utf8")
   const module = { exports: {} }
   vm.runInNewContext(source, {
-    getApp() { return { globalData: { apiBaseUrl: "https://example.test" } } },
-    wx: { getStorageSync() { return "token" }, request(options) { calls.push(options); options.success({ statusCode: 200, data: { data: { id: "trip-1", already_member:false } } }) }, ...wxOverrides },
+    getApp() { return { globalData: { cloudEnvId: "test-env", cloudService: "travel-split-api" } } },
+    wx: { getStorageSync() { return "token" }, cloud: { callContainer(options) { calls.push(options); options.success({ statusCode: 200, data: { data: { id: "trip-1", already_member:false } } }) } }, ...wxOverrides },
     require(name) { return {isLocalTrip:()=>false} },
     module, exports: module.exports, Promise,
   })
@@ -27,7 +27,9 @@ test("acceptTripInvite posts to the one-time invite endpoint", async () => {
   const calls = []
   const api = loadApi(calls)
   await api.acceptTripInvite("invite-token")
-  assert.equal(calls[0].url, "https://example.test/v1/trip-invites/invite-token/accept")
+  assert.equal(calls[0].path, "/v1/trip-invites/invite-token/accept")
+  assert.equal(calls[0].header["X-WX-SERVICE"], "travel-split-api")
+  assert.equal(calls[0].config.env, "test-env")
   assert.equal(calls[0].method, "POST")
 })
 
@@ -35,7 +37,7 @@ test("createTripInvite requests a server-generated invite", async () => {
   const calls = []
   const api = loadApi(calls)
   await api.createTripInvite("trip-1")
-  assert.equal(calls[0].url, "https://example.test/v1/trips/trip-1/invites")
+  assert.equal(calls[0].path, "/v1/trips/trip-1/invites")
   assert.equal(calls[0].method, "POST")
 })
 test("trip invite page is registered", () => {
@@ -51,11 +53,11 @@ test("a cold invite login is shared by preview and accept", async () => {
     getStorageSync(key) { return storage[key] || "" },
     setStorageSync(key, value) { storage[key] = value },
     login({ success }) { loginCount += 1; success({ code: "wechat-code" }) },
-    request(options) {
+    cloud: { callContainer(options) {
       calls.push(options)
-      if (options.url.endsWith("/v1/auth/wechat")) return options.success({ statusCode: 200, data: { data: { access_token: "fresh-access", refresh_token: "fresh-refresh" } } })
+      if (options.path.endsWith("/v1/auth/wechat")) return options.success({ statusCode: 200, data: { data: { access_token: "fresh-access", refresh_token: "fresh-refresh" } } })
       options.success({ statusCode: 200, data: { data: { id: "trip-1", already_member:false } } })
-    },
+    } },
   })
 
   await Promise.all([api.ensureAuthenticated(), api.ensureAuthenticated()])
@@ -63,7 +65,7 @@ test("a cold invite login is shared by preview and accept", async () => {
   await api.acceptTripInvite("invite-token")
 
   assert.equal(loginCount, 1)
-  assert.equal(calls.filter((call) => call.url.endsWith("/accept")).length, 1)
+  assert.equal(calls.filter((call) => call.path.endsWith("/accept")).length, 1)
   assert.equal(calls.at(-1).header.Authorization, "Bearer fresh-access")
 })
 
@@ -73,18 +75,18 @@ test("an expired access token refreshes and retries a protected request once", a
   const api = loadApi(calls, {
     getStorageSync(key) { return storage[key] || "" },
     setStorageSync(key, value) { storage[key] = value },
-    request(options) {
+    cloud: { callContainer(options) {
       calls.push(options)
-      if (options.url.endsWith("/v1/auth/refresh")) return options.success({ statusCode: 200, data: { data: { access_token: "fresh", refresh_token: "rotated" } } })
+      if (options.path.endsWith("/v1/auth/refresh")) return options.success({ statusCode: 200, data: { data: { access_token: "fresh", refresh_token: "rotated" } } })
       if (options.header.Authorization === "Bearer expired") return options.success({ statusCode: 401, data: { error: { code: "HTTP_ERROR", message: "invalid access token" } } })
       options.success({ statusCode: 200, data: { data: { id: "trip-1", already_member:false } } })
-    },
+    } },
   })
 
   await api.acceptTripInvite("invite-token")
 
-  assert.equal(calls.filter((call) => call.url.endsWith("/accept")).length, 2)
-  assert.equal(calls.filter((call) => call.url.endsWith("/v1/auth/refresh")).length, 1)
+  assert.equal(calls.filter((call) => call.path.endsWith("/accept")).length, 2)
+  assert.equal(calls.filter((call) => call.path.endsWith("/v1/auth/refresh")).length, 1)
   assert.equal(storage.access_token, "fresh")
 })
 
@@ -119,13 +121,13 @@ test("invite page continues loading the original invite after cold-start login",
 })
 
 test('legacy invitation checks real membership before offering join',async()=>{
- const calls=[];const api=loadApi(calls,{request(o){calls.push(o);o.success({statusCode:200,data:{data:o.url.endsWith('/v1/trips')?[{id:'own'}]:{trip_id:'own',name:'东京'}}})}});
+ const calls=[];const api=loadApi(calls,{cloud:{callContainer(o){calls.push(o);o.success({statusCode:200,data:{data:o.path.endsWith('/v1/trips')?[{id:'own'}]:{trip_id:'own',name:'东京'}}})}}});
  assert.equal((await api.getTripInvite('mine')).already_member,true);
  assert.equal(calls.filter(c=>c.method==='POST').length,0);
 });
 
 test('v2 expenses cannot be silently calculated by a legacy backend',async()=>{
- const calls=[];const api=loadApi(calls,{request(o){calls.push(o);o.success(o.url.endsWith('/v1/capabilities')?{statusCode:404,data:{error:{message:'Not Found'}}}:{statusCode:201,data:{data:{id:'should-not-create'}}})}});
+ const calls=[];const api=loadApi(calls,{cloud:{callContainer(o){calls.push(o);o.success(o.path.endsWith('/v1/capabilities')?{statusCode:404,data:{error:{message:'Not Found'}}}:{statusCode:201,data:{data:{id:'should-not-create'}}})}}});
  await assert.rejects(api.createExpense('t','2026-10-28',{expenses:[{calculation_version:'v2'}]}),e=>/更新/.test(e.message));
  assert.equal(calls.filter(o=>o.method==='POST').length,0);
 });

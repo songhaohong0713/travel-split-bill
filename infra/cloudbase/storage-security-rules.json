@@ -1,0 +1,4 @@
+{
+  "read": "/^view\\//.test(resource.path) && resource.openid == auth.openid",
+  "write": "/^inbox\\//.test(resource.path) && auth.openid != null && resource.openid == auth.openid && resource.size <= 5000000"
+}

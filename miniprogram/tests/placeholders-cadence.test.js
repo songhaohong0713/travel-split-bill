@@ -11,8 +11,8 @@ const plain = (x) => JSON.parse(JSON.stringify(x))
 function loadApi(calls, reply = {}) {
   const module = { exports: {} }
   vm.runInNewContext(read('services/api.js'), {
-    getApp() { return { globalData: { apiBaseUrl: 'https://example.test' } } },
-    wx: { getStorageSync() { return 'token' }, request(o) { calls.push(o); o.success({ statusCode: 200, data: { data: typeof reply === 'function' ? reply(o) : reply } }) } },
+    getApp() { return { globalData: { cloudEnvId: 'test-env', cloudService: 'travel-split-api' } } },
+    wx: { getStorageSync() { return 'token' }, cloud: { callContainer(o) { calls.push(o); o.success({ statusCode: 200, data: { data: typeof reply === 'function' ? reply(o) : reply } }) } } },
     require() { return { isLocalTrip: () => false } },
     module, exports: module.exports, Promise, Date,
   })
@@ -67,7 +67,7 @@ test('api: placeholder, claim and cadence endpoints', async () => {
   await api.deletePlaceholder('t', 'p 1')
   await api.claimPlaceholder('tok/en', 'p')
   await api.setSettlementCadence('t', 'trip')
-  assert.deepEqual(calls.map((c) => [c.method, c.url.replace('https://example.test', ''), c.data && JSON.stringify(c.data)]), [
+  assert.deepEqual(calls.map((c) => [c.method, c.path, c.data && JSON.stringify(c.data)]), [
     ['POST', '/v1/trips/t/placeholders', '{"nickname":"阿周"}'],
     ['DELETE', '/v1/trips/t/placeholders/p%201', undefined],
     ['POST', '/v1/trip-invites/tok%2Fen/claim', '{"placeholder_id":"p"}'],
@@ -77,7 +77,7 @@ test('api: placeholder, claim and cadence endpoints', async () => {
 
 test('api: a whole-trip cadence is sent with its dates when the trip is created', async () => {
   const calls = []
-  const api = loadApi(calls, (o) => o.url.endsWith('/capabilities') ? { client_trip_id: true } : { id: 'x' })
+  const api = loadApi(calls, (o) => o.path.endsWith('/capabilities') ? { client_trip_id: true } : { id: 'x' })
   await api.createTrip('札幌', 'JPY', 'id-1', { settlement_cadence: 'trip', start_date: '2026-11-13', end_date: '2026-11-16' })
   await api.createTrip('东京', 'JPY', 'id-2')
   const posts = calls.filter((c) => c.method === 'POST').map((c) => plain(c.data))
