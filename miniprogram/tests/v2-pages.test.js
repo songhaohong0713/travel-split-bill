@@ -127,7 +127,9 @@ test('revocation restores both home totals and the trip card balance',async()=>{
  let nickname='小周';let reverse=false;const transfer=()=>({currency:'CNY',amount:'10',from_participant_id:reverse?'me':'friend',to_participant_id:reverse?'friend':'me'});
  const p=loadPage('day-bill',{getLedger:async()=>({members:['friend','me'],days:[{date:'2026-10-07',status:'pending',groups:[],pending:[transfer()]}],payments:[]}),listExpenses:async()=>[],listTripMembers:async()=>[{id:'me',is_current:true},{id:'friend',nickname}]});
  await p.onLoad({tripId:'t',date:'2026-10-07'});assert.equal(p.data.transfers[0].fromIsCurrent,false);assert.equal(p.data.transfers[0].toIsCurrent,true);assert.equal(p.data.transfers[0].fromAvatar,'小');
+ assert.deepEqual([p.data.transfers[0].fromColor,p.data.transfers[0].toColor],[require('../services/multi-bill').PALETTE[0],'#2F5D4E']);
  nickname='同行新昵称';reverse=true;await p.onShow();assert.equal(p.data.transfers[0].to,'同行新昵称');assert.equal(p.data.transfers[0].fromIsCurrent,true);assert.equal(p.data.transfers[0].toIsCurrent,false);
+ assert.deepEqual([p.data.transfers[0].fromColor,p.data.transfers[0].toColor],['#2F5D4E',require('../services/multi-bill').PALETTE[0]]);
  });
 
  test('settled source bill exposes the destination of its changed balance',async()=>{

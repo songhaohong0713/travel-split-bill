@@ -8,11 +8,15 @@ const PALETTE = ['#3F4C59', '#5A6570', '#4A5550', '#5C564E', '#4B5563', '#63605A
 
 function people(members, currentId) {
   const others = (members || []).filter((m) => String(m.id) !== String(currentId))
+  // Color follows member id, so 账款页, 当天账单, and 记一笔 stay aligned
+  // even when one page sorts 我 to the front.
+  const ranked = others.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)))
   const byId = {}
   for (const m of members || []) {
     const id = String(m.id)
     const current = id === String(currentId)
     const name = current ? '我' : String(m.nickname || '').trim() || '成员' + (others.indexOf(m) + 1)
+    const rank = ranked.findIndex((o) => String(o.id) === id)
     byId[id] = {
       id,
       current,
@@ -21,7 +25,7 @@ function people(members, currentId) {
       // "你 → 小林" in sentences, "我" in the avatar.
       speak: current ? '你' : name,
       initial: current ? '我' : Array.from(name)[0],
-      color: current ? '#2F5D4E' : PALETTE[others.indexOf(m) % PALETTE.length],
+      color: current ? '#2F5D4E' : PALETTE[(rank < 0 ? 0 : rank) % PALETTE.length],
     }
   }
   return byId

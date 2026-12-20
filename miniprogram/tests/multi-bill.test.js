@@ -20,10 +20,13 @@ function ledger(){return {currency:'CNY',
 
 test('member avatars use the shared neutral palette and keep 我 distinct',()=>{
  const who=bill.people(members,'me')
+ const ranked=['lin','mia','zhou']
  assert.equal(who.me.color,'#2F5D4E')
- assert.deepEqual(['lin','zhou','mia'].map(id=>who[id].color),bill.PALETTE.slice(0,3))
+ assert.deepEqual(ranked.map(id=>who[id].color),bill.PALETTE.slice(0,3))
+ assert.deepEqual(bill.people(members.slice().reverse(),'me').lin.color,who.lin.color)
  assert.equal(bill.PALETTE.includes('#2F5D4E'),false)
  assert.equal(bill.PALETTE.includes('#B5523B'),false)
+ assert.equal(bill.PALETTE.includes('#1A1A17'),false)
 })
 
 test('the 04c day reads as three transfer states from my point of view',()=>{
