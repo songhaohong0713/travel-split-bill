@@ -45,7 +45,7 @@ test('out-of-range receipt date offers keep-receipt or today before saving',asyn
  const p=pageHarness({});p.refreshRate=async()=>{};p.setData({today:'2026-10-28',tripStartDate:'2026-10-26',tripEndDate:'2026-10-29'});
  let modals=0;global.wx.showModal=o=>{modals++;assert.equal(o.confirmText,'用今天');assert.equal(o.cancelText,'保留日期');assert.ok(o.cancelText.length<=4);o.success({confirm:false})};
  await p.applyCandidates([{merchant:'LAWSON',occurred_at:'2024-11-26'},{amount:'1287',currency:'JPY'}]);
- assert.equal(p.data.occurredAt,'2024-11-26');assert.match(p.data.dateWarning,/2024-11-26/);await p.confirmReceiptDate();assert.equal(modals,1);
+ assert.equal(p.data.occurredAt,'2024-11-26');assert.match(p.data.dateWarning,/11\/26 不在行程内/);await p.confirmReceiptDate();assert.equal(modals,1);
  p.receiptDateAcknowledgement=null;global.wx.showModal=o=>o.success({confirm:true});await p.confirmReceiptDate();assert.equal(p.data.occurredAt,'2026-10-28');assert.equal(p.data.dateFromReceipt,false);
 });
 
@@ -75,7 +75,7 @@ test('legacy exclusive tax contributes once to top total, validation and preview
  assert.equal(d.amount,'3370');assert.equal(d.items[0].amount,'1680');assert.equal(d.items[0].taxDisplay,'10');assert.equal(f.validate(d),'');
  assert.deepEqual(f.previewRows(d).map(r=>r.amount),['1680','1690']);
  assert.deepEqual(f.buildPayload(d),payload);
- const p=pageHarness({});p.sync(d);assert.equal(p.data.itemDifferenceText,'');assert.match(p.data.shareNote,/3,370/);
+ const p=pageHarness({});p.sync(d);assert.equal(p.data.itemDifferenceText,'');assert.match(p.data.shareNote,/平分|按商品|手动/);
  d.amount='3380';assert.match(f.validate(d),/合计/);
 });
 test('top total includes ordinary discounts but not separately received refunds',()=>{

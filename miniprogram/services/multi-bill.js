@@ -265,12 +265,28 @@ function mineFilterNeeded(rows) {
   return hiddenMineCount(rows) > 0
 }
 
-function copyBillText({ tripName, title, fromName, toName, amountText, expenseCount, original, recording }) {
+function carryDayLabel(value) {
+  const [, month, day] = String(value).split('-')
+  return `${Number(month)}月${Number(day)}日`
+}
+
+function copyBillText({ tripName, title, fromName, toName, amountText, expenseCount, original, recording, carryDates }) {
   const head = `${tripName} · ${title}`
   const line = `${recording ? '目前 ' : ''}${fromName} 应付 ${toName} ${amountText}`
-  const detail = recording
-    ? `（${expenseCount} 笔消费，共 ${original}；今天的账还在记，金额可能会变）`
-    : `（${expenseCount} 笔消费，共 ${original}）`
+  const carries = Array.from(new Set((carryDates || []).filter(Boolean))).sort()
+  let detail
+  if (!expenseCount && carries.length) {
+    detail = `（${carries.map(carryDayLabel).join('、')} 补记的消费转到这天结清）`
+  } else if (expenseCount && carries.length) {
+    const extra = `另含 ${carries.map(carryDayLabel).join('、')} 补差`
+    detail = recording
+      ? `（${expenseCount} 笔消费，共 ${original}；${extra}；今天的账还在记，金额可能会变）`
+      : `（${expenseCount} 笔消费，共 ${original}；${extra}）`
+  } else {
+    detail = recording
+      ? `（${expenseCount} 笔消费，共 ${original}；今天的账还在记，金额可能会变）`
+      : `（${expenseCount} 笔消费，共 ${original}）`
+  }
   return recording ? `${head}\n${line}\n${detail}` : `${head}\n${line}\n${detail}\n付完请在驴行迹里点「我已付款」`
 }
 

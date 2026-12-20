@@ -12,6 +12,21 @@ test('home authenticated list opens detail, not expense; refresh removes deleted
  await p.onLoad();p.openTrip({currentTarget:{dataset:{id:'t'}}});assert.match(nav[0],/pages\/trip-detail/);assert.equal(p.data.authFailed,false)
  trips=[];await p.onShow();assert.equal(p.data.trips.length,0)
 })
+test('home 记一笔 asks which trip when zero or several trips are ongoing',()=>{
+ const opened=[]
+ const p=page('trips',{}, {showActionSheet(o){opened.push(o)}})
+ p.tripCards=[{id:'a',name:'深圳',ongoing:false,default_currency:'CNY',subtitle:'11/05–11/09'},{id:'b',name:'东京',ongoing:false,default_currency:'CNY'}]
+ p.quickExpense()
+ assert.equal(p.data.tripPickOpen,true)
+ assert.deepEqual(p.data.tripPickOptions.map(t=>t.id),['a','b'])
+ p.tripCards=[{id:'live',name:'大阪',ongoing:true,default_currency:'JPY'},{id:'old',name:'深圳',ongoing:false,default_currency:'CNY'}]
+ p.quickExpense()
+ assert.equal(opened.length,1)
+ p.tripCards=[{id:'one',name:'大阪',ongoing:true,default_currency:'JPY'},{id:'two',name:'京都',ongoing:true,default_currency:'JPY'}]
+ p.quickExpense()
+ assert.equal(p.data.tripPickOpen,true)
+ assert.deepEqual(p.data.tripPickOptions.map(t=>t.id),['one','two'])
+})
 test('only login failure shows login notice, successful retry clears it',async()=>{
  let fail=true
  const p=page('trips',{login:async()=>{if(fail)throw Error()},listTrips:async()=>[],ledgerSummary:async()=>({trips:[],groups:[]})})

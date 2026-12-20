@@ -3,7 +3,7 @@
     <view class="calendar-date-row"><text>开始日期</text><text class="date-value">{{start || '待选择'}} ›</text></view>
     <view class="calendar-date-row"><text>结束日期</text><text class="date-value">{{end || '待选择'}} ›</text></view>
   </view>
-  <view wx:else class="calendar-single">{{label || value || '选日期'}} ⌄ <text class="calendar-trigger-hint">{{hint}}</text></view>
+  <view wx:else class="calendar-single"><text>{{label || value || '选日期'}}</text><view class="chevron"></view><text class="calendar-trigger-hint">{{hint}}</text></view>
 </view>
 <view wx:if="{{visible}}" class="calendar-mask" catchtap="close" catchtouchmove="stop">
   <view class="calendar-sheet" catchtap="stop">
