@@ -99,11 +99,11 @@ test('a sole sharer who did not pay is named as owing the payer',()=>{
  assert.equal(p.data.sharerCount,1)
  assert.equal(p.data.faces.find(x=>x.id==='lin').originalText,'6,000 JPY')
  assert.equal(p.data.shareNote,'小林承担全部，应还你 ≈ 255.00 CNY')
- assert.doesNotMatch(p.data.shareNote,/我 承担全部|承担全部$/)
+ assert.doesNotMatch(p.data.shareNote,/我承担全部|承担全部$/)
  p.toggleSharer({currentTarget:{dataset:{id:'me'}}})
  p.toggleSharer({currentTarget:{dataset:{id:'lin'}}})
  assert.equal(p.data.sharerCount,1)
- assert.equal(p.data.shareNote,'我 承担全部')
+ assert.equal(p.data.shareNote,'我承担全部')
 })
 
 test('tax listed apart on a saved receipt still counts in the preview',()=>{
