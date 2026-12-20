@@ -21,12 +21,14 @@ function people(members, currentId) {
   for (const m of members || []) {
     const id = String(m.id)
     const current = id === String(currentId)
-    const name = current ? '我' : String(m.nickname || '').trim() || '成员' + (others.indexOf(m) + 1)
+    const nickname = String(m.nickname || '').trim()
+    const name = current ? '我' : nickname || '成员' + (others.indexOf(m) + 1)
     byId[id] = {
       id,
       current,
       placeholder: !!m.is_placeholder,
       name,
+      nickname: nickname || '同行人',
       // "你 → 小林" in sentences, "我" in the avatar.
       speak: current ? '你' : name,
       initial: current ? '我' : Array.from(name)[0],
@@ -37,7 +39,7 @@ function people(members, currentId) {
 }
 
 function unknown(id) {
-  return { id, name: '已退出的成员', speak: '已退出的成员', initial: '?', color: '#8F8C84', placeholder: false, current: false }
+  return { id, name: '已退出的成员', nickname: '已退出的成员', speak: '已退出的成员', initial: '?', color: '#8F8C84', placeholder: false, current: false }
 }
 
 function timeLabel(value, now = new Date()) {
@@ -106,12 +108,14 @@ function transferRow(row, { who, current, payments, marks, now }) {
     const marker = who(mark.marked_by || '')
     view.markId = row.mark_id
     view.markDates = mark.dates || days
-    view.note = `${marker.current ? '你' : marker.name} ${timeLabel(mark.marked_at, now)} 标记已付款`
-    const names = { [from && from.id]: from && (from.current ? '' : from.name), [to.id]: to.current ? '' : to.name }
+    const names = {
+      [from && from.id]: from && (from.nickname || from.name),
+      [to.id]: to.nickname || to.name,
+    }
     const currentId = current || (from && from.current && from.id) || (to.current && to.id) || ''
     const status = paymentStatus.transferStatus({ ...row, status: 'marked', mark }, { currentId, names, now })
     view.statusLabel = status.label
-    view.note = (from && from.current) || to.current ? status.markedNote : `${marker.current ? '你' : marker.name} ${status.markedNote}`.trim()
+    view.note = status.markedNote
     view.noteTone = 'muted'
     if (to.current) {
       view.subtitle = status.label
@@ -131,18 +135,19 @@ function transferRow(row, { who, current, payments, marks, now }) {
   if (from.current) {
     view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : '待付款'
     view.statusLabel = '待付款'
-    view.actions = [{ kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
+    view.actions = [{ kind: 'copyBill', label: '复制账单' }, { kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
   } else if (to.current) {
     view.subtitle = from.placeholder ? '占位成员' : '待对方付款'
     view.statusLabel = from.placeholder ? '占位成员' : '待对方付款'
     view.actions = from.placeholder
-      ? [{ kind: 'receivedFromPlaceholder', label: '标记已收' }]
-      : [{ kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
+      ? [{ kind: 'copyBill', label: '复制账单' }, { kind: 'receivedFromPlaceholder', label: '标记已收' }]
+      : [{ kind: 'copyBill', label: '复制账单' }, { kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
   } else if (bothPlaceholders) {
     view.subtitle = '双方都是占位成员 · 任何人可代为结清'
-    view.actions = [{ kind: 'settleForPlaceholders', label: '代为结清' }]
+    view.actions = [{ kind: 'copyBill', label: '复制账单' }, { kind: 'settleForPlaceholders', label: '代为结清' }]
   } else {
     view.subtitle = `等${from.name}付款`
+    view.actions = [{ kind: 'copyBill', label: '复制账单' }]
   }
   return view
 }
@@ -246,4 +251,84 @@ function onlyMine(rows, on) {
   return on ? rows.filter((r) => r.mine) : rows
 }
 
-module.exports = { people, colorForMember, transferRow, confirmation, splitRows, dayView, onlyMine, sameTransfer, PALETTE }
+function onlyMineSplits(splits, currentId, on) {
+  if (!on) return splits
+  const me = String(currentId || '')
+  return (splits || []).map((group) => ({ ...group, members: (group.members || []).filter((m) => String(m.id) === me) }))
+}
+
+function hiddenMineCount(rows) {
+  return (rows || []).filter((r) => !r.mine).length
+}
+
+function mineFilterNeeded(rows) {
+  return hiddenMineCount(rows) > 0
+}
+
+function copyBillText({ tripName, title, fromName, toName, amountText, expenseCount, original, recording }) {
+  const head = `${tripName} · ${title}`
+  const line = `${recording ? '目前 ' : ''}${fromName} 应付 ${toName} ${amountText}`
+  const detail = recording
+    ? `（${expenseCount} 笔消费，共 ${original}；今天的账还在记，金额可能会变）`
+    : `（${expenseCount} 笔消费，共 ${original}）`
+  return recording ? `${head}\n${line}\n${detail}` : `${head}\n${line}\n${detail}\n付完请在驴行迹里点「我已付款」`
+}
+
+function monthDay(value) {
+  const [, month, day] = String(value).split('-')
+  return `${Number(month)}月${Number(day)}日`
+}
+
+function dateRangeTitle(dates) {
+  const days = Array.from(new Set(dates || [])).filter(Boolean).sort()
+  if (days.length < 2) return ''
+  const start = days[0], end = days[days.length - 1]
+  const sameMonth = start.slice(0, 7) === end.slice(0, 7)
+  return `${monthDay(start)}–${sameMonth ? `${Number(end.slice(8))}日` : monthDay(end)}`
+}
+
+function sumParticipant(ledger, dates, currency, participantId, field) {
+  const amounts = []
+  for (const day of (ledger && ledger.days) || []) {
+    if (dates.length && !dates.includes(day.date)) continue
+    for (const group of day.groups || []) {
+      if (group.currency !== currency) continue
+      amounts.push(((group[field] || {})[participantId] || {}).amount || '0')
+    }
+  }
+  return amounts.length ? money.sum(amounts, currency) : money.normalize('0', currency)
+}
+
+function carryNotes(ledger, dates, currency, participantId) {
+  const notes = []
+  for (const day of (ledger && ledger.days) || []) {
+    if (dates.length && !dates.includes(day.date)) continue
+    for (const entry of day.carry_entries || []) {
+      if (String(entry.participant_id) !== String(participantId) || entry.currency !== currency) continue
+      notes.push(`含 ${monthDay(entry.source_date)} 补差 ${money.formatMoney(entry.currency, entry.signed_amount || entry.amount || '0')}`)
+    }
+  }
+  return notes
+}
+
+function copyMultiBillText({ tripName, title, dates, fromName, toName, amountText, ledger, payerId, currency, rows, recording }) {
+  const scope = Array.from(new Set(dates || [])).filter(Boolean).sort()
+  const range = dateRangeTitle(scope)
+  const head = `${tripName} · ${range || title}`
+  const line = `${recording ? '目前 ' : ''}${fromName} 应付 ${toName} ${amountText}`
+  const span = scope.length > 1 ? '这几天' : '当天'
+  const owed = money.formatMoney(currency, sumParticipant(ledger, scope, currency, payerId, 'responsibility_by_participant'))
+  const paid = money.formatMoney(currency, sumParticipant(ledger, scope, currency, payerId, 'paid_by_participant'))
+  const outgoing = (rows || []).filter((row) => row.from && String(row.from.id) === String(payerId) && row.currency === currency && row.status !== 'settled')
+  const parts = [`${fromName}${span}应承担 ${owed}，自己已付 ${paid}`]
+  if (outgoing.length > 1) {
+    const total = money.formatMoney(currency, money.sum(outgoing.map((row) => row.amount), currency))
+    parts.push(`共需付 ${total}，分 ${outgoing.length} 笔，这是付给${toName}的一笔`)
+  }
+  if (recording) parts.push('今天的账还在记，金额可能会变')
+  parts.push(...carryNotes(ledger, scope, currency, payerId))
+  const detail = `（${parts.join('，')}）`.replace('，今天的账还在记', '；今天的账还在记')
+  return recording ? `${head}\n${line}\n${detail}` : `${head}\n${line}\n${detail}\n付完请在驴行迹里点「我已付款」`
+}
+
+module.exports = { people, colorForMember, transferRow, confirmation, splitRows, dayView, onlyMine, onlyMineSplits, hiddenMineCount, mineFilterNeeded, copyBillText, copyMultiBillText, dateRangeTitle, sameTransfer, PALETTE }

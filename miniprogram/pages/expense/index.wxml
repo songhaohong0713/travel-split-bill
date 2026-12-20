@@ -15,7 +15,7 @@
  <button wx:if="{{receiptError && receiptPath && !receiptJobId && !expenseId && !reading}}" class="text-button" loading="{{uploadingReceipt}}" disabled="{{uploadingReceipt}}" bindtap="retryReceiptUpload">重新上传并识别</button>
  <view wx:if="{{reading}}" class="card ocr-progress"><text class="block">{{ocrStage}}</text><text class="muted block">已用时 {{ocrElapsed}} 秒 · 完成后会自动填入</text><button class="text-button" bindtap="continueManual">继续手动填写</button></view><view class="amount-card card">
   <input class="merchant" placeholder="商户 / 消费名称（可选）" value="{{title}}" data-field="title" bindinput="onField" />
-  <view class="amount-line"><input class="amount-input" type="digit" placeholder="金额" placeholder-style="font-size:48rpx;color:#8F8C84" value="{{amount}}" data-field="amount" bindinput="onField" /><picker range="{{currencies}}" value="{{currencyIndex}}" bindchange="onCurrency"><text class="currency chip">{{currency}} ⌄</text></picker></view>
+  <view class="amount-line"><input class="amount-input" type="digit" placeholder="金额" placeholder-style="font-size:28px;color:#8F8C84" value="{{amount}}" data-field="amount" bindinput="onField" /><picker range="{{currencies}}" value="{{currencyIndex}}" bindchange="onCurrency"><text class="currency chip">{{currency}} ⌄</text></picker></view>
   <text wx:if="{{convertedText}}" class="conversion-note">{{convertedText}} · {{actualPaymentAmount ? '按实际扣款折算' : showMore ? '汇率见下方' : '汇率 1 ' + currency + ' = ' + (referenceRateLabel || '—') + ' ' + settlementCurrency}}</text>
   <text wx:if="{{ocrStatus && !receiptRecognized && !reading}}" class="ocr-note">{{ocrStatus}}</text>
  </view>

@@ -46,8 +46,8 @@ test('the 04c day reads as three transfer states from my point of view',()=>{
  assert.equal(view.transferSummary,'共 3 笔 · 已结清 1 笔')
  const [mine,others,placeholder]=view.rows
  assert.deepEqual([mine.title,mine.subtitle,mine.tone,mine.amountText,mine.unit],['你 → 小林','待付款','payable','¥59.50','人民币'])
- assert.deepEqual(mine.actions.map(a=>a.label),['复制金额','我已付款'])
- assert.deepEqual([others.title,others.subtitle,others.note,others.actions.length],['阿周 → 小林','等小林确认收款','阿周 今天 21:02 已标记付款',0])
+ assert.deepEqual(mine.actions.map(a=>a.label),['复制账单','复制金额','我已付款'])
+ assert.deepEqual([others.title,others.subtitle,others.note,others.actions.length],['阿周 → 小林','等小林确认收款','阿周 说已在今天 21:02 付款，等小林确认',0])
  assert.equal(others.mine,false)
  assert.deepEqual([placeholder.title,placeholder.subtitle,placeholder.note,placeholder.revocable],['Mia → 小林','占位成员','已结清 · 小林 11/15 09:30 代为确认',true])
  assert.deepEqual(bill.onlyMine(view.rows,true).map(r=>r.title),['你 → 小林'])
@@ -59,14 +59,14 @@ test('rows follow 04d for every role, including placeholders and offsets',()=>{
  const iMarked=row({status:'marked',mark_id:'mk',from_participant_id:'me',to_participant_id:'lin'})
  assert.deepEqual([iMarked.subtitle,iMarked.revokeMark,iMarked.actions.length],['等小林确认',true,0])
  const owedToMe=row({status:'pending',from_participant_id:'zhou',to_participant_id:'me'})
- assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待对方付款',['提醒','确认已收款']])
+ assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待对方付款',['复制账单','提醒','确认已收款']])
  const markedToMe=row({status:'marked',mark_id:'mk',from_participant_id:'zhou',to_participant_id:'me'})
  assert.deepEqual([markedToMe.subtitle,markedToMe.actions.map(a=>a.kind)],['阿周已标记付款',['confirm']])
  const toPlaceholder=row({status:'pending',from_participant_id:'me',to_participant_id:'mia'})
  assert.equal(toPlaceholder.subtitle,'Mia 是占位成员 · 确认后直接结清')
  assert.match(bill.confirmation(toPlaceholder,'paid').title,/确认已付给 Mia ¥40.00/)
  const fromPlaceholder=row({status:'pending',from_participant_id:'mia',to_participant_id:'me'})
- assert.deepEqual(fromPlaceholder.actions.map(a=>a.label),['标记已收'])
+ assert.deepEqual(fromPlaceholder.actions.map(a=>a.label),['复制账单','标记已收'])
  assert.match(bill.confirmation(fromPlaceholder,'receivedFromPlaceholder').content,/直接结清/)
  const offset=row({status:'pending',from_participant_id:null,to_participant_id:'zhou',amount:'0.00',offset_only:true})
  assert.ok(bill.confirmation(markedToMe,'confirm').confirmText.length<=4)
@@ -113,8 +113,11 @@ test('the page renders the multi-member bill and settles a row through its own t
  assert.deepEqual(JSON.parse(JSON.stringify(sent.find(s=>s[0]==='markPaid')[1])),{dates:[D],token:'tok',currency:'CNY',from_participant_id:'me',to_participant_id:'lin',plan_id:'plan'})
  await p.act({currentTarget:{dataset:{index:0,kind:'copy'}}})
  assert.deepEqual([...p.calls.at(-1)],['clip','59.50'])
+ assert.equal(p.data.mineFilterNeeded,true)
  p.toggleMine({detail:{value:true}})
  assert.deepEqual([...p.data.multiRows.map(r=>r.title)],['你 → 小林'])
+ assert.equal(p.data.hiddenMineCount,2)
+ assert.deepEqual([...p.data.splits[0].members.map(m=>m.name)],['我'])
 })
 
 test('combined settlement title follows the viewer after a payer mark',async()=>{
@@ -130,6 +133,15 @@ test('combined settlement title follows the viewer after a payer mark',async()=>
  const payee=loadPage({...api,listTripMembers:async()=>payeeMembers})
  await payee.onLoad({tripId:'t'})
  assert.equal(payee.data.statusLabel,'鸡已标记付款')
+})
+
+test('only-mine stays hidden when every transfer involves the viewer',async()=>{
+ const onlyMineLedger=ledger()
+ onlyMineLedger.days[0].transfers=[{status:'pending',currency:'CNY',amount:'59.50',from_participant_id:'me',to_participant_id:'lin',dates:[D]}]
+ const p=loadPage({getLedger:async()=>onlyMineLedger,listExpenses:async()=>[],listTripMembers:async()=>members})
+ await p.onLoad({tripId:'t',date:D})
+ assert.equal(p.data.mineFilterNeeded,false)
+ assert.equal(p.data.multiRows.length,1)
 })
 
 test('a vanished transfer is not settled blindly, and two-member trips keep their layout',async()=>{
@@ -191,4 +203,48 @@ test('confirm receipt shows loading while the request runs and an error if it fa
  await run
  assert.equal(p.data.busy,false)
  assert.match(p.data.error,/确认失败/)
+})
+
+function copyLedger(days){return {currency:'CNY',days}}
+function copyGroup(paid,owed){return {currency:'CNY',paid_by_participant:{ji:{amount:paid}},responsibility_by_participant:{ji:{amount:owed}}}}
+function copyRow(from,to,amount,dates){return {from:{id:from},to:{id:to},amount,currency:'CNY',status:'pending',dates}}
+
+test('two-person copy still uses the day expense count and total',()=>{
+ const text=bill.copyBillText({tripName:'测试',title:'12月20日 周日',fromName:'鸡',toName:'驴',amountText:'¥124.55',expenseCount:1,original:'50,000 KRW',recording:false})
+ assert.equal(text,'测试 · 12月20日 周日\n鸡 应付 驴 ¥124.55\n（1 笔消费，共 50,000 KRW）\n付完请在驴行迹里点「我已付款」')
+})
+
+test('multi-person copy writes the payer share for a single payee',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'12月20日 周日',dates:['2026-12-20'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:false,
+  ledger:copyLedger([{date:'2026-12-20',groups:[copyGroup('35.00','120.00')],carry_entries:[]}]),
+  rows:[copyRow('ji','lu','85.00',['2026-12-20'])]})
+ assert.equal(text,'测试 · 12月20日 周日\n鸡 应付 驴 ¥85.00\n（鸡当天应承担 ¥120.00，自己已付 ¥35.00）\n付完请在驴行迹里点「我已付款」')
+ assert.doesNotMatch(text,/笔消费/)
+})
+
+test('multi-person copy explains a split payment across several payees',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'12月20日 周日',dates:['2026-12-20'],fromName:'鸡',toName:'驴',amountText:'¥50.00',currency:'CNY',payerId:'ji',recording:false,
+  ledger:copyLedger([{date:'2026-12-20',groups:[copyGroup('35.00','120.00')],carry_entries:[]}]),
+  rows:[copyRow('ji','lu','50.00',['2026-12-20']),copyRow('ji','zhou','35.00',['2026-12-20'])]})
+ assert.match(text,/鸡当天应承担 ¥120.00，自己已付 ¥35.00，共需付 ¥85.00，分 2 笔，这是付给驴的一笔/)
+})
+
+test('multi-day copy uses a date range and totals those days',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'合并结清',dates:['2026-11-13','2026-11-14'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:false,
+  ledger:copyLedger([
+   {date:'2026-11-13',groups:[copyGroup('10.00','40.00')],carry_entries:[]},
+   {date:'2026-11-14',groups:[copyGroup('25.00','80.00')],carry_entries:[]},
+  ]),
+  rows:[copyRow('ji','lu','85.00',['2026-11-13','2026-11-14'])]})
+ assert.match(text,/^测试 · 11月13日–14日\n/)
+ assert.match(text,/鸡这几天应承担 ¥120.00，自己已付 ¥35.00/)
+})
+
+test('multi-person copy appends a makeup difference',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'11月14日 周六',dates:['2026-11-14'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:true,
+  ledger:copyLedger([{date:'2026-11-14',groups:[copyGroup('35.00','120.00')],carry_entries:[{participant_id:'ji',source_date:'2026-11-12',currency:'CNY',signed_amount:'10.00'}]}]),
+  rows:[copyRow('ji','lu','85.00',['2026-11-14'])]})
+ assert.match(text,/目前 鸡 应付 驴 ¥85.00/)
+ assert.match(text,/金额可能会变，含 11月12日 补差 ¥10.00）/)
+ assert.doesNotMatch(text,/我已付款/)
 })

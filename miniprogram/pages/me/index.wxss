@@ -9,7 +9,7 @@
 .group-title{font-size:var(--font-label);font-weight:var(--weight-label);color:var(--text-secondary);margin:8rpx 8rpx 20rpx}
 .trip-row{padding:20rpx 0}
 .trip-row+.trip-row{border-top:1rpx solid var(--bg-subtle)}
-.trip-avatar{width:88rpx;height:88rpx;line-height:88rpx;border-radius:28rpx;background:var(--brand-green-subtle);color:var(--brand-green);text-align:center;font-weight:700;font-size:var(--font-section);flex-shrink:0}
+.trip-avatar{width:88rpx;height:88rpx;line-height:88rpx;border-radius:28rpx;background:var(--brand-green-subtle);color:var(--brand-green);text-align:center;font-weight:var(--weight-section);font-size:var(--font-section);flex-shrink:0}
 .trip-copy{flex:1;min-width:0}
 .feedback-card{padding:0}
 .feedback{margin:0;background:transparent;text-align:left;padding:36rpx 40rpx;font-size:var(--font-body);line-height:1.4}

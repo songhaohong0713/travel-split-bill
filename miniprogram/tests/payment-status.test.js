@@ -14,6 +14,7 @@ test('unmarked, marked and settled labels follow the viewer', () => {
   assert.equal(status.transferStatus(marked, { currentId: 'me', names, now }).label, '等驴确认')
   assert.equal(status.transferStatus(marked, { currentId: 'me', names, now }).markedNote, '今天 14:20 已标记付款')
   assert.equal(status.transferStatus(marked, { currentId: 'other', names, now }).label, '鸡已标记付款')
+  assert.equal(status.transferStatus(marked, { currentId: 'other', names, now }).markedNote, '鸡 说已在今天 14:20 付款，收到后请确认')
 
   const settled = { ...pending, status: 'settled' }
   assert.equal(status.transferStatus(settled, { currentId: 'me', names }).label, '已结清')

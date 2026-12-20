@@ -42,14 +42,17 @@ function transferStatus(transfer, { currentId, names = {}, now = new Date() } = 
     return { key: 'settled', label: '已结清', tone: 'settled', markedNote: '', canRevokeMark: false, markId: '' }
   }
   if (isMarked(transfer)) {
-    const note = `${timeLabel(markedAt(transfer), now)} 已标记付款`.trim()
+    const when = timeLabel(markedAt(transfer), now)
+    const payerNote = `${when} 已标记付款`.trim()
+    const payeeNote = `${fromName} 说已在${when} 付款，收到后请确认`
+    const otherNote = `${fromName} 说已在${when} 付款，等${toName}确认`
     if (from === me) {
-      return { key: 'waiting', label: `等${toName}确认`, tone: 'waiting', markedNote: note, canRevokeMark: true, markId: markId(transfer) }
+      return { key: 'waiting', label: `等${toName}确认`, tone: 'waiting', markedNote: payerNote, canRevokeMark: true, markId: markId(transfer) }
     }
     if (to === me) {
-      return { key: 'marked', label: `${fromName}已标记付款`, tone: 'marked', markedNote: note, canRevokeMark: false, markId: markId(transfer) }
+      return { key: 'marked', label: `${fromName}已标记付款`, tone: 'marked', markedNote: payeeNote, canRevokeMark: false, markId: markId(transfer) }
     }
-    return { key: 'other-marked', label: `${fromName}已标记付款`, tone: 'waiting', markedNote: note, canRevokeMark: false, markId: markId(transfer) }
+    return { key: 'other-marked', label: `${fromName}已标记付款`, tone: 'waiting', markedNote: otherNote, canRevokeMark: false, markId: markId(transfer) }
   }
   if (from === me) return { key: 'payable', label: '待付款', tone: 'pending', markedNote: '', canRevokeMark: false, markId: '' }
   if (to === me) return { key: 'receivable', label: '待对方付款', tone: 'pending', markedNote: '', canRevokeMark: false, markId: '' }

@@ -14,7 +14,7 @@
 .compact-row+.compact-row{margin-top:0;padding-top:0}
 .compact-row{padding:24rpx 0}
 .pay-top{display:flex;align-items:center;gap:24rpx}
-.pay-avatar{width:80rpx;height:80rpx;line-height:80rpx;border-radius:50%;color:#fff;text-align:center;font-weight:700;font-size:var(--font-body);flex-shrink:0}
+.pay-avatar{width:80rpx;height:80rpx;line-height:80rpx;border-radius:50%;color:#fff;text-align:center;font-weight:var(--weight-section);font-size:var(--font-body);flex-shrink:0}
 .pay-text{flex:1;min-width:0}
 .pay-title{font-size:var(--font-body);font-weight:var(--weight-label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pay-amount{font-size:var(--font-section);font-weight:var(--weight-amount);flex-shrink:0}
