@@ -119,7 +119,7 @@ test('JPY settlement trip keeps JPY through form selection and payload creation'
  assert.equal(p.data.settlementCurrency,'JPY');assert.equal(p.data.currency,'JPY');const payload=f.buildPayload(p.data);assert.equal(payload.settlement_currency,'JPY');assert.equal(payload.expenses[0].settlement_currency,'JPY');assert.equal(f.validate(p.data),'');
  const who=require('../services/multi-bill').people([{id:'a',is_current:true},{id:'b'}],'a');
  assert.deepEqual(p.data.responsibilityRows.map(r=>[r.id,r.color]),[['a',who.a.color],['b',who.b.color]]);
- assert.equal(who.a.color,'#2F5D4E');assert.equal(who.b.color,require('../services/multi-bill').PALETTE[0]);
+ assert.equal(who.a.color,'#2F5D4E');assert.equal(who.b.color,require('../services/multi-bill').colorForMember('b'));
 });
 
 test('renaming legacy items and title preserves calculation version and every financial field',()=>{

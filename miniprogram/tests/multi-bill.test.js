@@ -20,13 +20,24 @@ function ledger(){return {currency:'CNY',
 
 test('member avatars use the shared neutral palette and keep 我 distinct',()=>{
  const who=bill.people(members,'me')
- const ranked=['lin','mia','zhou']
  assert.equal(who.me.color,'#2F5D4E')
- assert.deepEqual(ranked.map(id=>who[id].color),bill.PALETTE.slice(0,3))
- assert.deepEqual(bill.people(members.slice().reverse(),'me').lin.color,who.lin.color)
+ assert.deepEqual(['lin','zhou','mia'].map(id=>who[id].color),['lin','zhou','mia'].map(id=>bill.colorForMember(id)))
+ assert.equal(bill.people(members.slice().reverse(),'me').lin.color,who.lin.color)
  assert.equal(bill.PALETTE.includes('#2F5D4E'),false)
  assert.equal(bill.PALETTE.includes('#B5523B'),false)
  assert.equal(bill.PALETTE.includes('#1A1A17'),false)
+})
+
+test('the same member id keeps one avatar color across trips and member order',()=>{
+ const pair=bill.people([{id:'me',is_current:true},{id:'lu',nickname:'卢'}],'me')
+ const trio=bill.people([{id:'lu',nickname:'卢'},{id:'other',nickname:'同伴'},{id:'me',is_current:true}],'me')
+ const again=bill.people([{id:'me',is_current:true},{id:'other'},{id:'lu'}],'me')
+ assert.equal(pair.lu.color,bill.colorForMember('lu'))
+ assert.equal(trio.lu.color,pair.lu.color)
+ assert.equal(again.lu.color,pair.lu.color)
+ assert.equal(pair.me.color,'#2F5D4E')
+ assert.equal(trio.me.color,'#2F5D4E')
+ assert.notEqual(pair.lu.color,'#2F5D4E')
 })
 
 test('the 04c day reads as three transfer states from my point of view',()=>{
