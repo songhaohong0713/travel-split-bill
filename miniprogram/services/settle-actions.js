@@ -23,7 +23,15 @@ async function perform({ api, tripId, view, kind, dates = null }) {
 
 function ask(view, kind) {
   const text = multiBill.confirmation(view, kind)
-  return new Promise((resolve) => wx.showModal({ title: text.title, content: text.content, confirmText: text.confirmText, success: (r) => resolve(r.confirm), fail: () => resolve(false) }))
+  // User cancel resolves false. A modal that never opens (fail) must reject so
+  // callers can show an error instead of treating it as cancel.
+  return new Promise((resolve, reject) => wx.showModal({
+    title: text.title,
+    content: text.content,
+    confirmText: text.confirmText,
+    success: (r) => resolve(!!r.confirm),
+    fail: () => reject({ message: '确认框无法打开，请重试' }),
+  }))
 }
 
 module.exports = { perform, ask }

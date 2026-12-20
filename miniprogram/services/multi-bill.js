@@ -155,7 +155,8 @@ function confirmation(view, kind) {
   if (kind === 'paid') {
     return { title: `已付给 ${view.to.name} ${view.amountText}？`, content: '请确认已经实际转账。标记后等对方确认收款才算结清。', confirmText: '我已付款' }
   }
-  return { title: `确认已收到 ${view.from.name} 的 ${view.amountText}？`, content: '确认后这笔结清，之后可以撤销。', confirmText: '确认已收款' }
+  // wx.showModal confirmText is limited to 4 characters; 「确认已收款」 is 5 and the modal never opens.
+  return { title: `确认已收到 ${view.from.name} 的 ${view.amountText}？`, content: '确认后这笔结清，之后可以撤销。', confirmText: '确认收款' }
 }
 
 // Per member: net on the right, paid and owed below (04c), plus a line for

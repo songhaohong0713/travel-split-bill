@@ -13,7 +13,7 @@
      <view class="mamount {{item.tone}}"><text class="block">{{item.amountText}}</text><text class="muted tiny block">{{item.unit}}</text></view>
     </view>
     <view wx:if="{{item.note || item.revocable || item.revokeMark}}" class="row mnote"><text class="t-hint {{item.noteTone === 'muted' ? 'muted' : 'marked'}}">{{item.note}}</text><text wx:if="{{item.revocable}}" class="mlink" data-id="{{item.paymentId}}" bindtap="revoke">撤销</text><text wx:if="{{item.revokeMark}}" class="mlink" data-index="{{index}}" bindtap="revokeMark">撤销标记</text></view>
-    <view wx:if="{{item.actions.length}}" class="mactions"><block wx:for="{{item.actions}}" wx:for-item="action" wx:key="kind"><button wx:if="{{action.kind === 'remind'}}" class="pill" open-type="share">{{action.label}}</button><button wx:else class="pill {{action.primary ? 'primary-pill' : ''}}" data-index="{{index}}" data-kind="{{action.kind}}" disabled="{{busy}}" bindtap="act">{{action.label}}</button></block></view>
+    <view wx:if="{{item.actions.length}}" class="mactions"><block wx:for="{{item.actions}}" wx:for-item="action" wx:key="kind"><button wx:if="{{action.kind === 'remind'}}" class="pill" open-type="share">{{action.label}}</button><button wx:else class="pill {{action.primary ? 'primary-pill' : ''}}" data-index="{{index}}" data-kind="{{action.kind}}" loading="{{busy && actingIndex===index && actingKind===action.kind}}" disabled="{{busy}}" bindtap="act">{{action.label}}</button></block></view>
    </view>
    <text wx:if="{{!multiRows.length}}" class="muted block no-transfer">{{onlyMine && multiCount ? '没有和你有关的转账' : multiStatus === 'recording' ? '还在记录中，到可以结清的时候再转账' : '当前无需转账'}}</text>
    <text wx:if="{{unmatched}}" class="muted block footnote">还有一笔差额没有对应的转账，会和之后的日子一起结清。</text>
