@@ -21,14 +21,30 @@ function timeLabel(value, now = new Date()) {
   return `${day} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-// What needs the user: receipts to confirm and transfers to pay that were not
-// marked yet. This is the number on the tab.
+// Shared member colors use a red-brown that reads like pending or error.
+// The accounts page keeps identity colors, but swaps that tone for brand green.
+const ACCOUNTS_AVATAR_FALLBACK = '#2F5D4E'
+const RED_BROWN_AVATAR = '#B5523B'
+
+function accountsAvatar(person) {
+  const color = person.color === RED_BROWN_AVATAR ? ACCOUNTS_AVATAR_FALLBACK : person.color
+  return { ...person, color }
+}
+
+function isListedTransfer(t) {
+  return t && t.direction !== 'offset' && t.from_participant_id
+}
+
+// What needs the user: every row in 「等你确认收款」 and 「你要付」.
+// A payment the payer already marked still sits in 「你要付」 until the payee
+// confirms, so it counts here too. This is the number on the tab.
 function actionCount(summary) {
   let count = 0
   for (const trip of (summary && summary.trips) || []) {
     for (const t of trip.pending || []) {
+      if (!isListedTransfer(t)) continue
       if (t.direction === 'receivable' && t.status === 'marked') count += 1
-      if (t.direction === 'payable' && t.status !== 'marked') count += 1
+      if (t.direction === 'payable') count += 1
     }
   }
   return count
@@ -55,7 +71,7 @@ function build({ summary, trips, membersByTrip, now = new Date() }) {
     for (const t of trip.pending || []) {
       if (t.direction === 'offset' || !t.from_participant_id) continue
       const from = person(t.from_participant_id), to = person(t.to_participant_id)
-      const other = t.direction === 'receivable' ? from : to
+      const other = accountsAvatar(t.direction === 'receivable' ? from : to)
       const row = {
         key: [trip.id, t.currency, t.from_participant_id, t.to_participant_id, t.plan_id || ''].join(':'),
         tripId: trip.id,
@@ -93,7 +109,8 @@ function build({ summary, trips, membersByTrip, now = new Date() }) {
   const order = ['CNY']
   const receivable = totals([...toConfirm, ...waiting], order)
   const payable = totals(toPay, order)
-  const count = actionCount(summary)
+  // Keep the subtitle on the same rows the two action groups show.
+  const count = toConfirm.length + toPay.length
   return {
     receivable,
     payable,
