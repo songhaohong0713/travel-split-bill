@@ -21,16 +21,6 @@ function timeLabel(value, now = new Date()) {
   return `${day} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-// Shared member colors use a red-brown that reads like pending or error.
-// The accounts page keeps identity colors, but swaps that tone for brand green.
-const ACCOUNTS_AVATAR_FALLBACK = '#2F5D4E'
-const RED_BROWN_AVATAR = '#B5523B'
-
-function accountsAvatar(person) {
-  const color = person.color === RED_BROWN_AVATAR ? ACCOUNTS_AVATAR_FALLBACK : person.color
-  return { ...person, color }
-}
-
 function isListedTransfer(t) {
   return t && t.direction !== 'offset' && t.from_participant_id
 }
@@ -71,7 +61,7 @@ function build({ summary, trips, membersByTrip, now = new Date() }) {
     for (const t of trip.pending || []) {
       if (t.direction === 'offset' || !t.from_participant_id) continue
       const from = person(t.from_participant_id), to = person(t.to_participant_id)
-      const other = accountsAvatar(t.direction === 'receivable' ? from : to)
+      const other = t.direction === 'receivable' ? from : to
       const row = {
         key: [trip.id, t.currency, t.from_participant_id, t.to_participant_id, t.plan_id || ''].join(':'),
         tripId: trip.id,

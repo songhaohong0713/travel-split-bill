@@ -4,7 +4,7 @@ const form=require('../../services/expense-form')
 const money=require('../../services/money')
 const ui=require('../../services/ledger-view')
 const {memberChoices}=require('../../services/member-labels')
-const PALETTE=['#B5523B','#4A5A7A','#8A6D1F','#6B4E7A','#3E6E73','#7A5A44']
+const {PALETTE}=require('../../services/multi-bill')
 // Trips of three or more members pick the payer by avatar and tick who shares.
 function memberFaces(next,rows){const others=next.memberOptions.filter(m=>m.id!==next.currentMemberId),chosen=new Set(form.sharers(next).map(m=>m.id)),byId=Object.fromEntries(rows.map(r=>[r.id,r]))
 return next.memberOptions.map(m=>{const current=m.id===next.currentMemberId,row=byId[m.id]||{}

@@ -72,6 +72,8 @@ test('the page ticks people, keeps at least one, and fills the last custom amoun
  assert.equal(p.data.sharerCount,3)
  assert.equal(p.data.shareNote,'你付了全部 6,000 JPY，小林、阿周各应还你 ¥85.00')
  assert.deepEqual(p.data.faces.map(x=>[x.label,x.shared,x.payer]),[['我',true,true],['小林',true,false],['阿周',true,false],['Mia',false,false]])
+ const palette=require('../services/multi-bill').PALETTE
+ assert.deepEqual(p.data.faces.map(x=>x.color),['#2F5D4E',...palette.slice(0,3)])
  p.toggleSharer({currentTarget:{dataset:{id:'mia'}}})
  assert.equal(p.data.sharerCount,4)
  assert.equal(p.data.faces[3].originalText,'1,500 JPY')

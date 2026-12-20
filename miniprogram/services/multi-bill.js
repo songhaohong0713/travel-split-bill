@@ -3,7 +3,8 @@
 // renders what comes back. Two-member trips keep their own layout.
 const money = require('./money')
 
-const PALETTE = ['#B5523B', '#4A5A7A', '#8A6D1F', '#6B4E7A', '#3E6E73', '#7A5A44']
+// Neutral member colors. Brand green stays reserved for 我 and receivable amounts.
+const PALETTE = ['#3F4C59', '#5A6570', '#4A5550', '#5C564E', '#4B5563', '#63605A']
 
 function people(members, currentId) {
   const others = (members || []).filter((m) => String(m.id) !== String(currentId))

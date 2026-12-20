@@ -18,6 +18,14 @@ function ledger(){return {currency:'CNY',
  payer_marks:[{id:'m1',marked_by:'zhou',marked_at:'2026-11-14T21:02:00',dates:[D]}],
  expense_summaries:[]}}
 
+test('member avatars use the shared neutral palette and keep 我 distinct',()=>{
+ const who=bill.people(members,'me')
+ assert.equal(who.me.color,'#2F5D4E')
+ assert.deepEqual(['lin','zhou','mia'].map(id=>who[id].color),bill.PALETTE.slice(0,3))
+ assert.equal(bill.PALETTE.includes('#2F5D4E'),false)
+ assert.equal(bill.PALETTE.includes('#B5523B'),false)
+})
+
 test('the 04c day reads as three transfer states from my point of view',()=>{
  const view=bill.dayView({ledger:ledger(),members,currentId:'me',date:D,records:[],now:new Date('2026-11-14T22:00:00')})
  assert.equal(view.statusLabel,'待结清')
