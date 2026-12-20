@@ -14,13 +14,13 @@ return {id:m.id,label:m.label,isCurrent:current,placeholder:!!m.placeholder,init
 function shareSummary(next,rows){if(!String(next.amount||'').trim())return ''
 const payer=next.memberOptions.find(m=>m.id===next.payer);if(!payer)return ''
 const sharers=form.sharers(next),count=sharers.length
-if(count<=1)return (payer.id===next.currentMemberId?payer.label:payer.label)+' 承担全部'
-const prefix=next.splitMode==='custom'?'已手动调整':next.splitMode==='items'?'按商品分摊':count+' 人平分'
-const owing=rows.filter(r=>(r.shared!==false)&&r.id!==next.payer&&r.amount&&r.amount!=='0'&&r.amount!=='—')
-if(!owing.length)return prefix+'，没有人需要还钱'
 const text=r=>r.convertedAmount!=null?convertedMoney(next,r.convertedAmount,next.currency!==(next.settlementCurrency||'CNY')):(r.convertedText&&r.convertedText!=='汇率待补充'?r.convertedText:r.originalText+(next.currency!==(next.settlementCurrency||'CNY')?'（汇率待补充）':''))
 const name=r=>r.id===next.currentMemberId?'你':r.label
 const who=payer.id===next.currentMemberId?'你':payer.label
+if(count<=1){const sole=sharers[0];if(!sole||sole.id===next.payer)return (sole||payer).label+' 承担全部';const row=rows.find(r=>r.id===sole.id)||sole;return name(sole)+'承担全部，应还'+who+' '+text(row)}
+const prefix=next.splitMode==='custom'?'已手动调整':next.splitMode==='items'?'按商品分摊':count+' 人平分'
+const owing=rows.filter(r=>(r.shared!==false)&&r.id!==next.payer&&r.amount&&r.amount!=='0'&&r.amount!=='—')
+if(!owing.length)return prefix+'，没有人需要还钱'
 const same=owing.every(r=>text(r)===text(owing[0]))
 return prefix+'，'+(same?owing.map(name).join('、')+(owing.length>1?'各':'')+'应还'+who+' '+text(owing[0]):owing.map(r=>name(r)+'应还'+who+' '+text(r)).join('，'))}
 Page({

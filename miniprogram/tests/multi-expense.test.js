@@ -92,6 +92,20 @@ test('the page ticks people, keeps at least one, and fills the last custom amoun
  assert.equal(p.data.faces[1].payer,true)
 })
 
+test('a sole sharer who did not pay is named as owing the payer',()=>{
+ const p=loadExpense()
+ p.toggleSharer({currentTarget:{dataset:{id:'me'}}})
+ p.toggleSharer({currentTarget:{dataset:{id:'zhou'}}})
+ assert.equal(p.data.sharerCount,1)
+ assert.equal(p.data.faces.find(x=>x.id==='lin').originalText,'6,000 JPY')
+ assert.equal(p.data.shareNote,'小林承担全部，应还你 ≈ 255.00 CNY')
+ assert.doesNotMatch(p.data.shareNote,/我 承担全部|承担全部$/)
+ p.toggleSharer({currentTarget:{dataset:{id:'me'}}})
+ p.toggleSharer({currentTarget:{dataset:{id:'lin'}}})
+ assert.equal(p.data.sharerCount,1)
+ assert.equal(p.data.shareNote,'我 承担全部')
+})
+
 test('tax listed apart on a saved receipt still counts in the preview',()=>{
  const d={...base,amount:'1100',splitMode:'items',items:[{id:'1',name:'寿司',amount:'1000',raw:{item_id:'1',amount:{currency:'JPY',amount:'1000'},allocation:{me:'0.5',lin:'0.5'},tax_amount:{currency:'JPY',amount:'100'},tax_included:false}}]}
  const rows=f.previewRows(d)
