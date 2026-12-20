@@ -2,6 +2,7 @@
 // receives, across trips, grouped by what they have to do next.
 const money = require('./money')
 const multiBill = require('./multi-bill')
+const paymentStatus = require('./payment-status')
 
 function shortDate(value) {
   const [, m, d] = String(value).split('-')
@@ -45,7 +46,7 @@ function totals(rows, currencyOrder) {
 }
 
 function build({ summary, trips, membersByTrip, now = new Date() }) {
-  const names = Object.fromEntries((trips || []).map((t) => [t.id, t.name]))
+  const tripNames = Object.fromEntries((trips || []).map((t) => [t.id, t.name]))
   const toConfirm = [], toPay = [], waiting = []
   for (const trip of (summary && summary.trips) || []) {
     const members = membersByTrip[trip.id] || []
@@ -59,28 +60,33 @@ function build({ summary, trips, membersByTrip, now = new Date() }) {
       const row = {
         key: [trip.id, t.currency, t.from_participant_id, t.to_participant_id, t.plan_id || ''].join(':'),
         tripId: trip.id,
-        tripName: names[trip.id] || '旅行',
+        tripName: tripNames[trip.id] || '旅行',
         currency: t.currency,
         amount: t.amount,
         amountText: money.formatMoney(t.currency, t.amount),
         title: `${from.speak} → ${to.speak}`,
         other,
-        place: `${names[trip.id] || '旅行'} · ${range(t.dates)}`,
+        place: `${tripNames[trip.id] || '旅行'} · ${range(t.dates)}`,
         // The shape the shared actions expect.
         view: { currency: t.currency, amount: t.amount, amountText: money.formatMoney(t.currency, t.amount), from, to, offset: false, markId: t.mark && t.mark.id, markDates: t.mark && t.mark.dates },
         note: '',
         actions: [],
+        statusLabel: '',
+        revokeMark: false,
+        markId: t.mark && t.mark.id,
       }
+      const memberNames = Object.fromEntries(Object.values(who).map((p) => [p.id, p.current ? (members.find((m) => String(m.id) === p.id) || {}).nickname || '同行人' : p.name]))
+      const status = paymentStatus.transferStatus(t, { currentId, names: memberNames, now })
+      row.statusLabel = status.label
       if (t.status === 'marked') {
-        const marker = person(t.mark.marked_by)
-        row.note = `${marker.current ? '你' : marker.name} ${timeLabel(t.mark.marked_at, now)} 标记已付款`
+        row.note = status.markedNote
+        row.revokeMark = status.canRevokeMark
       }
       if (t.direction === 'receivable' && t.status === 'marked') {
         row.actions = [{ kind: 'confirm', label: '确认已收款', primary: true }]
         toConfirm.push(row)
       } else if (t.direction === 'payable') {
-        if (t.status === 'marked') row.note += '，等对方确认'
-        else row.actions = [{ kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
+        if (t.status !== 'marked') row.actions = [{ kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
         if (to.placeholder && t.status !== 'marked') row.place = `${row.place} · ${to.name} 是占位成员，确认后直接结清`
         toPay.push(row)
       } else {
