@@ -4,11 +4,10 @@ const payments = require('../../services/payments-view')
 const offline = require('../../services/offline-trips')
 const sortNames={date:'出行日期',recent:'最近记账',pending:'待结清优先'}
 Page({
-  data:{featured:null,tripCount:0,trips:[],allTrips:[],loading:true,error:'',authFailed:false,hasLoaded:false,greeting:'',sort:'date',sortLabel:'出行日期',hideSettled:false,sortOpen:false,balanceReady:false,visibleCount:0,singleSummary:true,emptyReady:false,name:'',myTripName:'',currency:'CNY',currencies:['CNY','JPY','USD','KRW'],startDate:'',endDate:'',creating:false,currencyOpen:false,tripPickOpen:false,tripPickOptions:[]},
+  data:{featured:null,tripCount:0,trips:[],allTrips:[],loading:true,error:'',authFailed:false,hasLoaded:false,greeting:'',sort:'date',sortLabel:'出行日期',hideSettled:false,sortOpen:false,balanceReady:false,visibleCount:0,singleSummary:true,emptyReady:false,name:'',currency:'CNY',currencies:['CNY','JPY','USD','KRW'],startDate:'',endDate:'',creating:false,currencyOpen:false,tripPickOpen:false,tripPickOptions:[]},
   onLoad(){
         const pref=wx.getStorageSync && wx.getStorageSync('trip-list-preferences') || {}
-    let myTripName='';try{myTripName=wx.getStorageSync && wx.getStorageSync('profileNickname') || ''}catch(_){}
-    this.setData({greeting:ui.greeting(),sort:pref.sort || 'date',sortLabel:sortNames[pref.sort] || '出行日期',hideSettled:!!pref.hideSettled,myTripName})
+    this.setData({greeting:ui.greeting(),sort:pref.sort || 'date',sortLabel:sortNames[pref.sort] || '出行日期',hideSettled:!!pref.hideSettled})
     this.showCached()
     return this.retryLogin()
   },
@@ -64,8 +63,7 @@ Page({
   quickExpense(){const trips=this.tripCards || this.data.allTrips;if(!trips.length)return this.createTrip();const ongoing=trips.filter(t=>t.ongoing);if(ongoing.length===1)return ui.newExpense(ongoing[0]);this.setData({tripPickOpen:true,tripPickOptions:ongoing.length?ongoing:ui.sortTrips(trips,'recent')})},
   closeTripPick(){this.setData({tripPickOpen:false})},
   chooseTripPick(e){const trip=(this.data.tripPickOptions||[]).find(t=>t.id===e.currentTarget.dataset.id);this.setData({tripPickOpen:false});if(trip)ui.newExpense(trip)},
-  onName(e){this.setData({name:e.detail.value,validName:!!e.detail.value.trim()&&!!String(this.data.myTripName||'').trim()})},
-  onMyTripName(e){this.setData({myTripName:e.detail.value,validName:!!String(this.data.name||'').trim()&&!!e.detail.value.trim()})},
+  onName(e){this.setData({name:e.detail.value,validName:!!e.detail.value.trim()})},
   onDates(e){this.setData({startDate:e.detail.start,endDate:e.detail.end})},
   openCurrency(){this.setData({currencyOpen:true})},closeCurrency(){this.setData({currencyOpen:false})},
   chooseCurrency(e){this.setData({currency:e.currentTarget.dataset.currency,currencyOpen:false})},
