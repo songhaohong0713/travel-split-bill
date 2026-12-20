@@ -204,3 +204,47 @@ test('confirm receipt shows loading while the request runs and an error if it fa
  assert.equal(p.data.busy,false)
  assert.match(p.data.error,/确认失败/)
 })
+
+function copyLedger(days){return {currency:'CNY',days}}
+function copyGroup(paid,owed){return {currency:'CNY',paid_by_participant:{ji:{amount:paid}},responsibility_by_participant:{ji:{amount:owed}}}}
+function copyRow(from,to,amount,dates){return {from:{id:from},to:{id:to},amount,currency:'CNY',status:'pending',dates}}
+
+test('two-person copy still uses the day expense count and total',()=>{
+ const text=bill.copyBillText({tripName:'测试',title:'12月20日 周日',fromName:'鸡',toName:'驴',amountText:'¥124.55',expenseCount:1,original:'50,000 KRW',recording:false})
+ assert.equal(text,'测试 · 12月20日 周日\n鸡 应付 驴 ¥124.55\n（1 笔消费，共 50,000 KRW）\n付完请在驴行迹里点「我已付款」')
+})
+
+test('multi-person copy writes the payer share for a single payee',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'12月20日 周日',dates:['2026-12-20'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:false,
+  ledger:copyLedger([{date:'2026-12-20',groups:[copyGroup('35.00','120.00')],carry_entries:[]}]),
+  rows:[copyRow('ji','lu','85.00',['2026-12-20'])]})
+ assert.equal(text,'测试 · 12月20日 周日\n鸡 应付 驴 ¥85.00\n（鸡当天应承担 ¥120.00，自己已付 ¥35.00）\n付完请在驴行迹里点「我已付款」')
+ assert.doesNotMatch(text,/笔消费/)
+})
+
+test('multi-person copy explains a split payment across several payees',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'12月20日 周日',dates:['2026-12-20'],fromName:'鸡',toName:'驴',amountText:'¥50.00',currency:'CNY',payerId:'ji',recording:false,
+  ledger:copyLedger([{date:'2026-12-20',groups:[copyGroup('35.00','120.00')],carry_entries:[]}]),
+  rows:[copyRow('ji','lu','50.00',['2026-12-20']),copyRow('ji','zhou','35.00',['2026-12-20'])]})
+ assert.match(text,/鸡当天应承担 ¥120.00，自己已付 ¥35.00，共需付 ¥85.00，分 2 笔，这是付给驴的一笔/)
+})
+
+test('multi-day copy uses a date range and totals those days',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'合并结清',dates:['2026-11-13','2026-11-14'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:false,
+  ledger:copyLedger([
+   {date:'2026-11-13',groups:[copyGroup('10.00','40.00')],carry_entries:[]},
+   {date:'2026-11-14',groups:[copyGroup('25.00','80.00')],carry_entries:[]},
+  ]),
+  rows:[copyRow('ji','lu','85.00',['2026-11-13','2026-11-14'])]})
+ assert.match(text,/^测试 · 11月13日–14日\n/)
+ assert.match(text,/鸡这几天应承担 ¥120.00，自己已付 ¥35.00/)
+})
+
+test('multi-person copy appends a makeup difference',()=>{
+ const text=bill.copyMultiBillText({tripName:'测试',title:'11月14日 周六',dates:['2026-11-14'],fromName:'鸡',toName:'驴',amountText:'¥85.00',currency:'CNY',payerId:'ji',recording:true,
+  ledger:copyLedger([{date:'2026-11-14',groups:[copyGroup('35.00','120.00')],carry_entries:[{participant_id:'ji',source_date:'2026-11-12',currency:'CNY',signed_amount:'10.00'}]}]),
+  rows:[copyRow('ji','lu','85.00',['2026-11-14'])]})
+ assert.match(text,/目前 鸡 应付 驴 ¥85.00/)
+ assert.match(text,/金额可能会变，含 11月12日 补差 ¥10.00）/)
+ assert.doesNotMatch(text,/我已付款/)
+})

@@ -8,19 +8,27 @@ function timezoneLabel(offset){
   const found=timezoneOptions.find(t=>t.offset===Number(offset))
   return found?found.label:'北京时间（UTC+8）'
 }
-function paidTotal(payments){
-  const active=(payments || []).filter(p=>!p.revoked_at)
+function viewerMoney(payments,currentId,side){
+  const active=(payments || []).filter(p=>!p.revoked_at && p.from_participant_id && String(p[side])===String(currentId))
+  if(!active.length)return ''
   const byCurrency={}
   for(const p of active)(byCurrency[p.currency] ||= []).push(p.amount)
-  const text=Object.entries(byCurrency).map(([c,amounts])=>money.formatMoney(c,money.sum(amounts,c))).join(' / ')
-  return text || money.formatMoney('CNY','0')
+  return Object.entries(byCurrency).map(([c,amounts])=>money.formatMoney(c,money.sum(amounts,c))).join(' / ')
+}
+function finishedSubtitle(payments,currentId){
+  const paid=viewerMoney(payments,currentId,'from_participant_id')
+  const received=viewerMoney(payments,currentId,'to_participant_id')
+  if(paid && received)return `你已付 ${paid} · 已收 ${received}`
+  if(paid)return `你已付 ${paid}`
+  if(received)return `你已收 ${received}`
+  return '你在这段旅行不用转账'
 }
 function tripOngoing(trip, now=ui.today()){
   if(trip.end_date)return trip.end_date>=now && (!trip.start_date || trip.start_date<=now)
   if(trip.start_date)return trip.start_date<=now
   return true
 }
-function heroCopy({heroState,trip,cadence,dayCount,payments,compatibilityError}){
+function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError}){
   if(heroState==='unavailable')return {heroTitle:'待核对',heroSubtitle:compatibilityError || ''}
   if(heroState==='invalid')return {heroTitle:'需补全',heroSubtitle:'请打开对应日期修正消费'}
   if(heroState==='empty')return {heroTitle:'还没有消费',heroSubtitle:'记下第一笔消费后自动生成日账单'}
@@ -28,7 +36,7 @@ function heroCopy({heroState,trip,cadence,dayCount,payments,compatibilityError})
   if(heroState==='recording' || (heroState==='settled' && ongoing)){
     return {heroTitle:'都结清了',heroSubtitle:cadence==='trip'?'旅行结束后一起结清':'今天的账明天可以结清'}
   }
-  return {heroTitle:'都结清了',heroSubtitle:`共 ${dayCount} 天 · 已转 ${paidTotal(payments)}`}
+  return {heroTitle:'都结清了',heroSubtitle:finishedSubtitle(payments,currentId)}
 }
 const {memberLabelMap}=require('../../services/member-labels')
 const paymentStatus=require('../../services/payment-status')
@@ -70,7 +78,7 @@ Page({
       const card=ui.tripCard(trip,{day_count:days.length})
       const compatibilityError=ledger.compatibilityError || ledger.summary_error || ''
       const heroState=ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled'
-      const hero=heroCopy({heroState,trip,cadence:trip.settlement_cadence || 'daily',dayCount:days.length,payments:ledger.payments,compatibilityError})
+      const hero=heroCopy({heroState,trip,cadence:trip.settlement_cadence || 'daily',payments:ledger.payments,currentId:current,compatibilityError})
       this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',savedStartDate:trip.start_date || '',savedEndDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError,heroState,heroTitle:hero.heroTitle,heroSubtitle:hero.heroSubtitle,pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete,tripOngoing:tripOngoing(trip)})
       this.loaded=true
     }catch(e){this.setData({loading:false,error:e.message || '账单暂时无法加载，请重试',})}

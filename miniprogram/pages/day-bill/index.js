@@ -28,6 +28,7 @@ Page({
    if(requestId!==this.loadSequence)return
    for(const record of records)record.ledger_summary=(ledger.expense_summaries || []).find(x=>x.id===record.id)
    this.ledgerPayments=ledger.payments || []
+   this.ledger=ledger
    if(members.length>2)return this.showMulti(ledger,records,members,tripName,requestId)
    const labels=memberLabelMap(members)
    const current=(members.find(m=>m.is_current) || {}).id
@@ -182,7 +183,8 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
   const fromName=(view.from && (view.from.nickname || view.from.name)) || '同行人'
   const toName=(view.to && (view.to.nickname || view.to.name)) || '同行人'
   const recording=this.data.multiStatus==='recording' || !!(this.data.day && this.data.day.status==='recording')
-  wx.setClipboardData({data:multiBill.copyBillText({tripName:this.data.name,title:this.data.title,fromName,toName,amountText:view.amountText,expenseCount:this.data.expenseCount,original:this.data.original,recording})})
+  const dates=(view.dates && view.dates.length)?view.dates:(this.data.date?[this.data.date]:(this.selectedDates || []))
+  wx.setClipboardData({data:multiBill.copyMultiBillText({tripName:this.data.name,title:this.data.title,dates,fromName,toName,amountText:view.amountText,ledger:this.ledger,payerId:view.from && view.from.id,currency:view.currency,rows:this.multiRows,recording})})
  },
  onShareAppMessage(){return {title:this.data.name+' · '+this.data.title+'账单，请核对',path:'/pages/day-bill/index?tripId='+encodeURIComponent(this.data.tripId)+(this.data.date?'&date='+this.data.date:this.selectedDates?'&dates='+encodeURIComponent(this.selectedDates.join(',')):'')+'&name='+encodeURIComponent(this.data.name)}},
  openCarry(e){wx.navigateTo({url:'/pages/day-bill/index?tripId='+encodeURIComponent(this.data.tripId)+'&date='+e.currentTarget.dataset.date+'&name='+encodeURIComponent(this.data.name)})},

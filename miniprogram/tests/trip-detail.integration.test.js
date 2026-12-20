@@ -63,13 +63,33 @@ test('legacy trips show Beijing time and settings close asks before discarding e
  p.setData({nickname:'鸡'});await p.closeManage();assert.equal(p.data.manageOpen,false);
 });
 
-test('finished settled trips write the day count and transferred total',async()=>{
- const a=api();a.listTrips=async()=>[{id:'t',name:'深圳',default_currency:'CNY',member_count:2,is_owner:true,start_date:'2026-11-05',end_date:'2026-11-09',settlement_cadence:'daily'}];
- a.listTripMembers=async()=>[{id:'a',is_current:true},{id:'b'}];
+function finishedTripApi(payments,members=[{id:'a',is_current:true},{id:'b'},{id:'c'}]){
+ const a=api();
+ a.listTrips=async()=>[{id:'t',name:'深圳',default_currency:'CNY',member_count:members.length,is_owner:true,start_date:'2026-11-05',end_date:'2026-11-09',settlement_cadence:'daily'}];
+ a.listTripMembers=async()=>members;
  a.listExpenses=async()=>[{id:'r',occurred_at:'2026-11-08',payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}}];
- a.getLedger=async()=>({members:['a','b'],days:[{date:'2026-11-08',status:'settled',count:1,pending:[]},{date:'2026-11-07',status:'settled',count:1,pending:[]}],summary:[],payments:[{currency:'CNY',amount:'1026.00',allocations:[{date:'2026-11-08',amount:'1026.00'}]}]});
- const p=page(a);await p.onLoad({tripId:'t'});
- assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'共 2 天 · 已转 ¥1,026.00');
+ a.getLedger=async()=>({members:members.map(m=>m.id),days:[{date:'2026-11-08',status:'settled',count:1,pending:[]},{date:'2026-11-07',status:'settled',count:1,pending:[]}],summary:[],payments});
+ return a;
+}
+test('finished settled trips show only what the viewer paid',async()=>{
+ const p=page(finishedTripApi([{currency:'CNY',amount:'580.00',from_participant_id:'a',to_participant_id:'b',allocations:[{date:'2026-11-08',amount:'580.00'}]},{currency:'CNY',amount:'90.00',from_participant_id:'b',to_participant_id:'c',allocations:[{date:'2026-11-07',amount:'90.00'}]}]));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'你已付 ¥580.00');
+});
+test('finished settled trips show only what the viewer received',async()=>{
+ const p=page(finishedTripApi([{currency:'CNY',amount:'120.00',from_participant_id:'b',to_participant_id:'a',allocations:[{date:'2026-11-08',amount:'120.00'}]},{currency:'CNY',amount:'90.00',from_participant_id:'b',to_participant_id:'c',allocations:[{date:'2026-11-07',amount:'90.00'}]}]));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'你已收 ¥120.00');
+});
+test('finished settled trips show paid and received without netting',async()=>{
+ const p=page(finishedTripApi([{currency:'CNY',amount:'580.00',from_participant_id:'a',to_participant_id:'b',allocations:[{date:'2026-11-08',amount:'580.00'}]},{currency:'CNY',amount:'120.00',from_participant_id:'c',to_participant_id:'a',allocations:[{date:'2026-11-07',amount:'120.00'}]}]));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'你已付 ¥580.00 · 已收 ¥120.00');
+});
+test('finished settled trips say the viewer had no transfers',async()=>{
+ const p=page(finishedTripApi([{currency:'CNY',amount:'90.00',from_participant_id:'b',to_participant_id:'c',allocations:[{date:'2026-11-07',amount:'90.00'}]}]));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'你在这段旅行不用转账');
 });
 
 test('create page and settings sheet drop the old invite card and extra hints',()=>{
