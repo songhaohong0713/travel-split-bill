@@ -100,7 +100,7 @@ Page({
   async closeManage(){
     if(this.data.managing)return
     if(this.hasUnsavedManage()){
-      const discard=await ui.confirm('关闭后未保存的结清节奏或昵称会丢失。','有未保存的修改')
+      const discard=await ui.confirm('关闭后未保存的名称、日期、结清节奏或昵称会丢失。','有未保存的修改')
       if(!discard)return
       this.setData({cadence:this.data.savedCadence,nickname:this.data.savedNickname,draftName:this.data.name,startDate:this.data.savedStartDate,endDate:this.data.savedEndDate})
     }

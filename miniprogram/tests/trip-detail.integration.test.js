@@ -59,7 +59,7 @@ test('legacy trips show Beijing time and settings close asks before discarding e
  await p.onLoad({tripId:'t'});
  assert.equal(p.data.timezoneLabel,'北京时间（UTC+8）');
  p.menu();p.onNickname({detail:{value:'小鸡'}});await p.closeManage();
- assert.equal(p.data.manageOpen,true);assert.equal(shown[0].title,'有未保存的修改');
+ assert.equal(p.data.manageOpen,true);assert.equal(shown[0].title,'有未保存的修改');assert.match(shown[0].content,/名称、日期、结清节奏或昵称/);
  p.setData({nickname:'鸡'});await p.closeManage();assert.equal(p.data.manageOpen,false);
 });
 
