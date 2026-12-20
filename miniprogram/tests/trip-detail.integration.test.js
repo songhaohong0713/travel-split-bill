@@ -120,6 +120,12 @@ test('a trip with only today spending is not labeled settled',async()=>{
  await p.onLoad({tripId:'t'});
  assert.equal(p.data.heroTitle,'记录中');assert.notEqual(p.data.heroTitle,'之前的都结清了');assert.notEqual(p.data.heroTitle,'都结清了');
 });
+test('recording day later than the phone date still uses ledger status',async()=>{
+ const tomorrow=isoDay(1),yesterday=isoDay(-1);
+ const p=page(ongoingTripApi({days:[{date:tomorrow,status:'recording',count:1,pending:[]},{date:yesterday,status:'settled',count:1,pending:[]}],records:[{id:'r1',occurred_at:yesterday,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}},{id:'r2',occurred_at:tomorrow,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'8'}}]}]}}]}));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'之前的都结清了');assert.notEqual(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'今天的账明天可以结清');
+});
 
 test('create page and settings sheet drop the old invite card and extra hints',()=>{
  const create=fs.readFileSync(path.join(__dirname,'../pages/trip-create/index.wxml'),'utf8');

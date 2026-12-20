@@ -35,15 +35,12 @@ function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError,
   const ongoing=tripOngoing(trip)
   if(cadence==='trip' && ongoing)return {heroTitle:'记录中',heroSubtitle:'旅行结束后一起结清'}
   if(heroState==='recording' || (heroState==='settled' && ongoing)){
-    const today=ui.today()
-    const earlier=(days || []).filter(d=>d.date<today)
-    const todayDay=(days || []).find(d=>d.date===today)
+    const recordingDays=(days || []).filter(d=>d.status==='recording')
+    const earlier=(days || []).filter(d=>d.status!=='recording')
     const earlierSettled=earlier.length>0 && earlier.every(d=>d.status==='settled')
-    const todayRecording=!!(todayDay && todayDay.status==='recording')
-    const todaySpent=!!(todayDay && (Number(todayDay.count)>0 || todayDay.status==='recording'))
     if(!earlier.length)return {heroTitle:'记录中',heroSubtitle:'今天的账明天可以结清'}
-    if(todayRecording && earlierSettled)return {heroTitle:'之前的都结清了',heroSubtitle:'今天的账明天可以结清'}
-    if(earlierSettled && !todaySpent)return {heroTitle:'都结清了',heroSubtitle:'今天的账明天可以结清'}
+    if(recordingDays.length && earlierSettled)return {heroTitle:'之前的都结清了',heroSubtitle:'今天的账明天可以结清'}
+    if(earlierSettled && !recordingDays.length)return {heroTitle:'都结清了',heroSubtitle:'今天的账明天可以结清'}
     return {heroTitle:'记录中',heroSubtitle:'今天的账明天可以结清'}
   }
   return {heroTitle:'都结清了',heroSubtitle:finishedSubtitle(payments,currentId)}
