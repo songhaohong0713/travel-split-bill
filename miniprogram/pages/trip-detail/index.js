@@ -28,13 +28,23 @@ function tripOngoing(trip, now=ui.today()){
   if(trip.start_date)return trip.start_date<=now
   return true
 }
-function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError}){
+function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError,days}){
   if(heroState==='unavailable')return {heroTitle:'待核对',heroSubtitle:compatibilityError || ''}
   if(heroState==='invalid')return {heroTitle:'需补全',heroSubtitle:'请打开对应日期修正消费'}
   if(heroState==='empty')return {heroTitle:'还没有消费',heroSubtitle:'记下第一笔消费后自动生成日账单'}
   const ongoing=tripOngoing(trip)
+  if(cadence==='trip' && ongoing)return {heroTitle:'记录中',heroSubtitle:'旅行结束后一起结清'}
   if(heroState==='recording' || (heroState==='settled' && ongoing)){
-    return {heroTitle:'都结清了',heroSubtitle:cadence==='trip'?'旅行结束后一起结清':'今天的账明天可以结清'}
+    const today=ui.today()
+    const earlier=(days || []).filter(d=>d.date<today)
+    const todayDay=(days || []).find(d=>d.date===today)
+    const earlierSettled=earlier.length>0 && earlier.every(d=>d.status==='settled')
+    const todayRecording=!!(todayDay && todayDay.status==='recording')
+    const todaySpent=!!(todayDay && (Number(todayDay.count)>0 || todayDay.status==='recording'))
+    if(!earlier.length)return {heroTitle:'记录中',heroSubtitle:'今天的账明天可以结清'}
+    if(todayRecording && earlierSettled)return {heroTitle:'之前的都结清了',heroSubtitle:'今天的账明天可以结清'}
+    if(earlierSettled && !todaySpent)return {heroTitle:'都结清了',heroSubtitle:'今天的账明天可以结清'}
+    return {heroTitle:'记录中',heroSubtitle:'今天的账明天可以结清'}
   }
   return {heroTitle:'都结清了',heroSubtitle:finishedSubtitle(payments,currentId)}
 }
@@ -78,7 +88,7 @@ Page({
       const card=ui.tripCard(trip,{day_count:days.length})
       const compatibilityError=ledger.compatibilityError || ledger.summary_error || ''
       const heroState=ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled'
-      const hero=heroCopy({heroState,trip,cadence:trip.settlement_cadence || 'daily',payments:ledger.payments,currentId:current,compatibilityError})
+      const hero=heroCopy({heroState,trip,cadence:trip.settlement_cadence || 'daily',payments:ledger.payments,currentId:current,compatibilityError,days})
       this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',savedStartDate:trip.start_date || '',savedEndDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError,heroState,heroTitle:hero.heroTitle,heroSubtitle:hero.heroSubtitle,pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete,tripOngoing:tripOngoing(trip)})
       this.loaded=true
     }catch(e){this.setData({loading:false,error:e.message || '账单暂时无法加载，请重试',})}

@@ -92,6 +92,35 @@ test('finished settled trips say the viewer had no transfers',async()=>{
  assert.equal(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'你在这段旅行不用转账');
 });
 
+function isoDay(offset){const d=new Date();d.setDate(d.getDate()+offset);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function ongoingTripApi({cadence='daily',days,records}){
+ const a=api();
+ const today=isoDay(0),start=isoDay(-2),end=isoDay(2);
+ a.listTrips=async()=>[{id:'t',name:'深圳',default_currency:'CNY',member_count:2,is_owner:true,start_date:start,end_date:end,settlement_cadence:cadence}];
+ a.listTripMembers=async()=>[{id:'a',is_current:true},{id:'b'}];
+ a.listExpenses=async()=>records;
+ a.getLedger=async()=>({members:['a','b'],days,summary:[],payments:[]});
+ return a;
+}
+test('daily recording trip with earlier settled days says earlier days are settled',async()=>{
+ const today=isoDay(0),yesterday=isoDay(-1);
+ const p=page(ongoingTripApi({days:[{date:today,status:'recording',count:1,pending:[]},{date:yesterday,status:'settled',count:1,pending:[]}],records:[{id:'r1',occurred_at:yesterday,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}},{id:'r2',occurred_at:today,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'8'}}]}]}}]}));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'之前的都结清了');assert.notEqual(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'今天的账明天可以结清');
+});
+test('whole-trip settlement still recording shows 记录中 until the trip ends',async()=>{
+ const today=isoDay(0);
+ const p=page(ongoingTripApi({cadence:'trip',days:[{date:today,status:'recording',count:1,pending:[]}],records:[{id:'r',occurred_at:today,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}}]}));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'记录中');assert.equal(p.data.heroSubtitle,'旅行结束后一起结清');
+});
+test('a trip with only today spending is not labeled settled',async()=>{
+ const today=isoDay(0);
+ const p=page(ongoingTripApi({days:[{date:today,status:'recording',count:1,pending:[]}],records:[{id:'r',occurred_at:today,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}}]}));
+ await p.onLoad({tripId:'t'});
+ assert.equal(p.data.heroTitle,'记录中');assert.notEqual(p.data.heroTitle,'之前的都结清了');assert.notEqual(p.data.heroTitle,'都结清了');
+});
+
 test('create page and settings sheet drop the old invite card and extra hints',()=>{
  const create=fs.readFileSync(path.join(__dirname,'../pages/trip-create/index.wxml'),'utf8');
  assert.doesNotMatch(create,/invite-hint|创建并邀请同行人|创建后可在旅行设置里修改/);
