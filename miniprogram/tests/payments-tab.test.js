@@ -20,10 +20,10 @@ test('the tab groups transfers by what the user has to do (07)',()=>{
  const r=view.build({summary,trips,membersByTrip,now})
  assert.deepEqual(r.groups.map(g=>g.title),['等你确认收款 · 1','你要付 · 2','等对方付款 · 2'])
  const [confirm]=r.groups[0].rows
- assert.deepEqual([confirm.title,confirm.amountText,confirm.place,confirm.note,confirm.actions.map(a=>a.label)],['小林 → 你','¥186.00','札幌 4 人行 · 11/13–11/14 共 2 天','小林 今天 20:14 标记已付款',['确认已收款']])
+ assert.deepEqual([confirm.title,confirm.amountText,confirm.place,confirm.statusLabel,confirm.note,confirm.actions.map(a=>a.label)],['小林 → 你','¥186.00','札幌 4 人行 · 11/13–11/14 共 2 天','小林已标记付款','今天 20:14 已标记付款',['确认已收款']])
  const [pay,marked]=r.groups[1].rows
- assert.deepEqual([pay.title,pay.actions.map(a=>a.label)],['你 → 阿杰',['复制金额','我已付款']])
- assert.deepEqual([marked.note,marked.actions.length],['你 今天 09:00 标记已付款，等对方确认',0])
+ assert.deepEqual([pay.title,pay.statusLabel,pay.actions.map(a=>a.label)],['你 → 阿杰','待付款',['复制金额','我已付款']])
+ assert.deepEqual([marked.statusLabel,marked.note,marked.revokeMark,marked.actions.length],['等阿杰确认','今天 09:00 已标记付款',true,0])
  const [zhou,mia]=r.groups[2].rows
  assert.deepEqual(zhou.actions.map(a=>a.kind),['remind'])
  assert.deepEqual([mia.place,mia.actions.map(a=>a.label)],['占位成员 · 可代为标记',['标记已收']])

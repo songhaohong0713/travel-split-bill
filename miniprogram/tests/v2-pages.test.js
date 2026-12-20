@@ -71,7 +71,7 @@ test('recipient copies complete bill and shares stable day route',()=>{
 test('day reload presents payer marking without settling and puts me first',async()=>{
  const transfer={currency:'CNY',amount:'20.00',from_participant_id:'me',to_participant_id:'other'};
  const p=loadPage('day-bill',{getLedger:async()=>({days:[{date:'2026-10-26',status:'pending',pending:[transfer],groups:[{currency:'CNY',paid_by_participant:{},responsibility_by_participant:{}}]}],payments:[],payer_marks:[{id:'mark',dates:['2026-10-26'],currency:'CNY',amount:'20.00',from_participant_id:'me',to_participant_id:'other',marked_by:'me',marked_at:'2026-10-26T10:00:00Z'}]}),listExpenses:async()=>[],listTripMembers:async()=>[{id:'other',nickname:'小周'},{id:'me',is_current:true}]});
- await p.onLoad({tripId:'t',date:'2026-10-26'});assert.equal(p.data.payerWaiting,true);assert.equal(p.data.day.status,'pending');assert.equal(p.data.groupRows[0].members[0].name,'我');assert.match(p.data.paymentLabel,/等待确认/);
+ await p.onLoad({tripId:'t',date:'2026-10-26'});assert.equal(p.data.payerWaiting,true);assert.equal(p.data.day.status,'pending');assert.equal(p.data.groupRows[0].members[0].name,'我');assert.equal(p.data.statusLabel,'等小周确认');assert.match(p.data.payerWaitNote,/已标记付款/);
 });
 test('travel totals add individual conversion results and retain mixed currency originals',()=>{
  const record=(id,currency,amount,rate)=>({id,payload:{expenses:[{items:[{amount:{currency,amount}}],reference_rate:rate}]}});
@@ -155,6 +155,6 @@ test('the trip happening now becomes the green card and leaves the list',async()
  assert.match(p.data.featured.info,/· 4 人 · 每天结$/)
  assert.deepEqual([...p.data.featured.avatars.map(a=>a.initial)],['我','小','阿','M'])
  assert.equal(p.data.featured.todayText,'2 笔 · 12,480 JPY')
- assert.deepEqual([p.data.featured.balanceLabel,p.data.featured.balanceText],['你待收','¥486.00'])
+ assert.deepEqual([p.data.featured.balanceLabel,p.data.featured.balanceText],['待对方付款','¥486.00'])
  assert.deepEqual([...p.data.trips.map(t=>t.id)],['k'])
 })

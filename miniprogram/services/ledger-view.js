@@ -11,7 +11,20 @@ function tripCard(trip, detail={}, now=today()) {
   const pending=(detail.pending || []).filter(p=>!p.offset_only && Number(p.amount)>0)
   const durationDays=trip.start_date && trip.end_date ? Math.max(1,Math.floor((Date.parse(trip.end_date)-Date.parse(trip.start_date))/86400000)+1) : Number(detail.day_count || 0)
   const state=Number(trip.member_count || 1)<2?'invite':detail._unverified?'unknown':detail.incomplete?'invalid':pending.length?'pending':detail.has_recording?'recording':Number(detail.day_count || 0)>0 || detail.latest_expense_date?'settled':'empty'
-  return {...trip,...detail,durationDays,avatar:Array.from((trip.name || '').replace(/^[\d\s/_·-]+/,'') || '旅')[0],state,subtitle:[dates,trip.member_count>2?trip.member_count+' 人':trip.member_count>1?'我和'+(detail.companion_name || trip.companion_name || '同行人'):(durationDays?durationDays+' 天':'只有你一人')].filter(Boolean).join(' · '),statusText:state==='unknown'?'同步中':state==='invite'?'去邀请':state==='invalid'?'需补全':pending.length?pending.map(p=>money().formatMoney(p.currency,p.amount)).join(' / '):state==='recording'?'记录中':state==='empty'?'还没有消费':'已结清',statusNote:state==='invite'?'只有你一人':pending.length?(detail.direction || (trip.member_count>2?(pending.some(p=>p.direction==='receivable')?'你待收':'你待付'):pending[0].direction==='receivable'?(trip.companion_name || '同行人')+'待付你':pending[0].direction==='payable'?'你待付'+(trip.companion_name || '同行人'):'待结清')):state==='settled' && detail.settled_at?detail.settled_at.slice(5,10).replace('-','/')+' 结清':'',hasPending:pending.length>0,direction:pending[0]?.direction || '',ongoing:inProgress(trip,now)}
+  const members=trip.members || detail.members || []
+  const pay=require('./payment-status')
+  const names=pay.namesFromMembers(members)
+  const currentId=pay.currentMemberId(members)
+  const companion=detail.companion_name || trip.companion_name || '同行人'
+  if(!Object.keys(names).length){
+    for(const p of pending){
+      if(p.from_participant_id && p.direction==='receivable') names[String(p.from_participant_id)]=companion
+      if(p.to_participant_id && p.direction==='payable') names[String(p.to_participant_id)]=companion
+    }
+  }
+  const inferredCurrent=currentId || (pending[0] && (pending[0].direction==='payable'?pending[0].from_participant_id:pending[0].direction==='receivable'?pending[0].to_participant_id:'')) || ''
+  const homeStatus=pending.length?pay.aggregateStatus(pending,{currentId:inferredCurrent,names}):{label:'',tone:'plain'}
+  return {...trip,...detail,durationDays,avatar:Array.from((trip.name || '').replace(/^[\d\s/_·-]+/,'') || '旅')[0],state,subtitle:[dates,trip.member_count>2?trip.member_count+' 人':trip.member_count>1?'我和'+(detail.companion_name || trip.companion_name || '同行人'):(durationDays?durationDays+' 天':'只有你一人')].filter(Boolean).join(' · '),statusText:state==='unknown'?'同步中':state==='invite'?'去邀请':state==='invalid'?'需补全':pending.length?pending.map(p=>money().formatMoney(p.currency,p.amount)).join(' / '):state==='recording'?'记录中':state==='empty'?'还没有消费':'已结清',statusNote:state==='invite'?'只有你一人':pending.length?(homeStatus.label || '待结清'):state==='settled' && detail.settled_at?detail.settled_at.slice(5,10).replace('-','/')+' 结清':'',statusTone:homeStatus.tone || '',hasPending:pending.length>0,direction:pending[0]?.direction || '',ongoing:inProgress(trip,now)}
 }
 function sortTrips(cards, sort='date', hideSettled=false) {
   return cards.filter(t=>!hideSettled || t.state!=='settled').slice().sort((a,b)=>{
@@ -37,7 +50,7 @@ function featuredTrip(card, records=[], now=today()) {
     info:[card.start_date?card.start_date.slice(5).replace('-','/')+(card.end_date?'–'+card.end_date.slice(5).replace('-','/'):''):'',(card.member_count || members.length || 1)+' 人',card.settlement_cadence==='trip'?'整趟结':'每天结'].filter(Boolean).join(' · '),
     avatars,
     todayText:todays.length?todays.length+' 笔 · '+expenseTotals(todays,card.default_currency || 'CNY').original:'还没有记账',
-    balanceLabel:receivable?'你待收':payable?'你待付':'结清',
+    balanceLabel:card.statusNote && card.hasPending?card.statusNote:receivable?'待对方付款':payable?'待付款':'结清',
     balanceText:receivable || payable || (waitsForEnd?card.end_date.slice(5).replace('-','/')+' 后可结清':card.state==='recording' || card.state==='empty'?'暂无待结清':'已结清'),
   }
 }
