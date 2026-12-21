@@ -17,11 +17,13 @@ class FrankfurterRates:
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
 
-    async def quote(self, day: date, source: str, target: str) -> dict[str, str]:
+    async def quote(
+        self, day: date, source: str, target: str, *, today: str | None = None
+    ) -> dict[str, str]:
         currency_scale(source)
         currency_scale(target)
         now = datetime.now(UTC)
-        if day > date.fromisoformat(business_today(now)):
+        if day > date.fromisoformat(today or business_today(now)):
             raise RateUnavailable("不能查询未来的汇率")
         if source == target:
             return {

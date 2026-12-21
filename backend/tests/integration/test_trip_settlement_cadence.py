@@ -134,7 +134,7 @@ def create(c, **fields):
     return c.post(
         "/v1/trips",
         headers=auth(),
-        json={"name": "札幌", "default_currency": "JPY", **fields},
+        json={"name": "札幌", "default_currency": "JPY", **fields, "timezone_offset_minutes": 0},
     )
 
 

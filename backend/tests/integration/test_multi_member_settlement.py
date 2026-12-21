@@ -422,7 +422,7 @@ def test_home_summary_survives_one_broken_trip(ledger):
     c, base = ledger
     expense(c, base)
     broken = c.post(
-        "/v1/trips", headers=auth(), json={"name": "坏账本", "default_currency": "CNY"}
+        "/v1/trips", headers=auth(), json={"name": "坏账本", "default_currency": "CNY", "timezone_offset_minutes": 0}
     ).json()["data"]["id"]
     with SessionLocal() as session:
         session.add(

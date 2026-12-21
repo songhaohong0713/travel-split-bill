@@ -66,7 +66,7 @@ def test_trips_use_cloudbase_rpc_for_mutation_and_table_api_for_reading(
 
     created = test_client.post(
         "/v1/trips",
-        json={"name": "Tokyo", "default_currency": "JPY"},
+        json={"name": "Tokyo", "default_currency": "JPY", "timezone_offset_minutes": 0},
         headers=_headers(),
     )
     listed = test_client.get("/v1/trips", headers=_headers())
@@ -210,7 +210,7 @@ def test_cloudbase_create_sends_cadence_and_dates(cadence) -> None:
 
     plain = test_client.post(
         "/v1/trips",
-        json={"name": "Tokyo", "default_currency": "JPY"},
+        json={"name": "Tokyo", "default_currency": "JPY", "timezone_offset_minutes": 0},
         headers=_headers(),
     )
     whole = test_client.post(
@@ -221,12 +221,13 @@ def test_cloudbase_create_sends_cadence_and_dates(cadence) -> None:
             "settlement_cadence": "trip",
             "start_date": "2026-11-20",
             "end_date": "2026-11-30",
+            "timezone_offset_minutes": 0,
         },
         headers=_headers(),
     )
     missing = test_client.post(
         "/v1/trips",
-        json={"name": "Tokyo", "default_currency": "JPY", "settlement_cadence": "trip"},
+        json={"name": "Tokyo", "default_currency": "JPY", "settlement_cadence": "trip", "timezone_offset_minutes": 0},
         headers=_headers(),
     )
 
@@ -256,6 +257,7 @@ def test_cloudbase_create_reports_refusals_of_the_function(cadence) -> None:
         "default_currency": "JPY",
         "settlement_cadence": "trip",
         "end_date": "2026-11-30",
+        "timezone_offset_minutes": 0,
     }
 
     provider.answers["tsb_create_trip_with_cadence"] = {"end_date_required": True}
@@ -280,7 +282,7 @@ def test_cloudbase_create_against_a_database_without_the_function_is_unavailable
 
     response = test_client.post(
         "/v1/trips",
-        json={"name": "Tokyo", "default_currency": "JPY"},
+        json={"name": "Tokyo", "default_currency": "JPY", "timezone_offset_minutes": 0},
         headers=_headers(),
     )
 

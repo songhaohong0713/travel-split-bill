@@ -20,7 +20,7 @@ def ledger(tmp_path):
         trip = c.post(
             "/v1/trips",
             headers=auth(),
-            json={"name": "东京", "default_currency": "CNY"},
+            json={"name": "东京", "default_currency": "CNY", "timezone_offset_minutes": 0},
         ).json()["data"]["id"]
         token = c.post(f"/v1/trips/{trip}/invites", headers=auth()).json()["data"][
             "token"
@@ -207,7 +207,7 @@ def test_home_summary_never_offsets_separate_trips(ledger):
     trip = c.post(
         "/v1/trips",
         headers=auth(),
-        json={"name": "另一段旅行", "default_currency": "CNY"},
+        json={"name": "另一段旅行", "default_currency": "CNY", "timezone_offset_minutes": 0},
     ).json()["data"]["id"]
     other = "/v1/trips/" + trip
     token = c.post(other + "/invites", headers=auth()).json()["data"]["token"]
@@ -389,7 +389,7 @@ def test_expense_pagination_and_batch_query_count(ledger):
         c.post(
             "/v1/trips",
             headers=auth(),
-            json={"name": "另一次", "default_currency": "CNY"},
+            json={"name": "另一次", "default_currency": "CNY", "timezone_offset_minutes": 0},
         )
     statements = []
 

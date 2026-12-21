@@ -26,7 +26,7 @@ def create_trip(client: TestClient, user_id: str = "owner-a") -> str:
     response = client.post(
         "/v1/trips",
         headers=auth(user_id),
-        json={"name": "京都周末", "default_currency": "CNY"},
+        json={"name": "京都周末", "default_currency": "CNY", "timezone_offset_minutes": 0},
     )
     assert response.status_code == 201
     return response.json()["data"]["id"]

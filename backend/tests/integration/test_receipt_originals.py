@@ -199,7 +199,7 @@ def test_cross_trip_reference_is_rejected_even_when_user_belongs_to_both(origina
     other = c.post(
         "/v1/trips",
         headers=auth(),
-        json={"name": "另一段旅行", "default_currency": "CNY"},
+        json={"name": "另一段旅行", "default_currency": "CNY", "timezone_offset_minutes": 0},
     ).json()["data"]["id"]
     _, body = expense(c, base)
     body["payload"]["participants"] = ["a"]
