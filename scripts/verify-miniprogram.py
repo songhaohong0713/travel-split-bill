@@ -5,12 +5,35 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+PLACEHOLDER_ENV_ID = "REPLACE_WITH_CLOUDBASE_ENV_ID"
+
+
+def assert_cloud_env_configured(root: Path) -> None:
+    leftovers = [
+        path.relative_to(root).as_posix()
+        for path in root.rglob("*")
+        if path.is_file()
+        and "tests" not in path.relative_to(root).parts
+        and PLACEHOLDER_ENV_ID in path.read_text("utf-8", errors="replace")
+    ]
+    if leftovers:
+        raise SystemExit(
+            "cloudEnvId is still "
+            + PLACEHOLDER_ENV_ID
+            + " in "
+            + ", ".join(leftovers)
+        )
+
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("compiler_dir", type=Path)
+    parser.add_argument("compiler_dir", type=Path, nargs="?")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1] / "miniprogram"
+    assert_cloud_env_configured(root)
+    if args.compiler_dir is None:
+        print("cloud env id is configured")
+        return
     with tempfile.TemporaryDirectory(prefix="travel-split-compile-") as directory:
         for extension, compiler in [("wxml", "wcc.exe"), ("wxss", "wcsc.exe")]:
             files = [
