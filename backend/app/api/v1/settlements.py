@@ -218,10 +218,9 @@ async def _trip_today(trip_id: str, request: Request, session, user_id: str) -> 
 
 
 def _calendar_today(offset) -> str:
-    from datetime import UTC, datetime, timedelta
+    from app.core.ledger import trip_today
 
-    minutes = -480 if offset is None else int(offset)
-    return (datetime.now(UTC) - timedelta(minutes=minutes)).date().isoformat()
+    return trip_today({"timezone_offset_minutes": offset})
 
 
 def _cloudbase(request: Request) -> CloudBasePgClient | None:
