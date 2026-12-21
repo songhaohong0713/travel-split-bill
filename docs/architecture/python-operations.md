@@ -22,11 +22,13 @@ API 与未来 OCR worker 最终会共享 PostgreSQL 和 COS，但当前仅部署
 uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}
 ```
 
-容器服务端口为 **8080**，CloudBase 页面中的访问端口可映射为 **80**。健康检查使用 `GET /healthz`，预期 HTTP 200：
+容器服务端口为 **8080**，CloudBase 页面中的访问端口可映射为 **80**。健康检查使用 `GET /readyz`，预期 HTTP 200：
 
 ```json
-{"status":"ok"}
+{"status":"ready"}
 ```
+
+`GET /healthz` 仍只表示进程存活，返回 `{"status":"ok"}`。
 
 本地有 Docker 时可构建并检查：
 
@@ -49,9 +51,9 @@ docker run --rm -e PORT=8080 -p 8080:8080 travel-split-api:local
 | 访问端口 | `80` |
 | Dockerfile 路径 | `backend/Dockerfile` |
 | 构建上下文 / 根目录 | 仓库根目录 `.` |
-| 健康检查 | 路径 `/healthz`，端口 `8080` |
+| 健康检查 | 路径 `/readyz`，端口 `8080` |
 
-首次部署先关闭“自动部署”。确认镜像构建、迁移和 `/healthz` 都成功后，再按需要开启指定分支推送后的自动部署。
+首次部署先关闭“自动部署”。确认镜像构建、迁移和 `/readyz` 都成功后，再按需要开启指定分支推送后的自动部署。
 
 ## Secret 与 PostgreSQL
 
@@ -78,7 +80,7 @@ docker run --rm -e PORT=8080 -p 8080:8080 travel-split-api:local
 1. 在 CloudBase PostgreSQL 的 SQL 编辑器执行 `infra/cloudbase/cloudbase_http_api_migration.sql`，保留成功记录。
 2. 在云托管当前版本环境变量设置 `CLOUDBASE_ENV_ID`、`CLOUDBASE_API_KEY`、`JWT_SECRET`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET` 和 `PORT=8080`。
 3. 使用上表部署 `travel-split-api`，确认 CloudBase 日志无数据库/环境变量异常。
-4. 请求服务公开 HTTPS 地址的 `/healthz`，确认 HTTP 200 和 `{"status":"ok"}`。
+4. 请求服务公开 HTTPS 地址的 `/readyz`，确认 HTTP 200 和 `{"status":"ready"}`。
 5. 再配置小程序合法 request 域名；COS 桶维持私有，不需配置 CDN 或公开读。
 
 ## 观测、安全与故障处理
