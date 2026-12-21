@@ -74,9 +74,17 @@ function rawRequest(path, options = {}) {
   })
 }
 
-function storeTokens(tokens) {
+function writeTokens(tokens) {
   wx.setStorageSync("access_token", tokens.access_token)
   wx.setStorageSync("refresh_token", tokens.refresh_token)
+}
+
+function storeTokens(tokens) {
+  try { writeTokens(tokens) }
+  catch (_) {
+    try { require('./offline-trips').clearLedgerCaches() } catch (_) {}
+    writeTokens(tokens)
+  }
   if (typeof wx.base64ToArrayBuffer === 'function') {
     const previousAccount = String(wx.getStorageSync('travel:v2:account') || '')
     try {
