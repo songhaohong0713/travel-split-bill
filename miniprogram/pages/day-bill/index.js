@@ -112,8 +112,16 @@ this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on),
    try{confirmed=await settle.ask(view,kind)}
    catch(err){actionError=(err&&err.message)||'确认框无法打开，请重试';return}
    if(!confirmed)return
-   this.actionKeys=this.actionKeys||{};const actionKey=this.actionKeys[view.viewKey || index] || (this.actionKeys[view.viewKey || index]='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)}))
-   await settle.perform({api,tripId:this.data.tripId,view,kind,dates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null,idempotencyKey:actionKey})
+   const actionId=view.viewKey || index
+   this.pendingActions=this.pendingActions||{}
+   try{
+    await settle.perform({api,tripId:this.data.tripId,view,kind,dates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null,attempt:this.pendingActions[actionId]})
+    delete this.pendingActions[actionId]
+   }catch(err){
+    if(err && err.code==='NETWORK_ERROR' && err.attempt) this.pendingActions[actionId]=err.attempt
+    else delete this.pendingActions[actionId]
+    throw err
+   }
    await this.reload()
   }catch(err){
    actionError=(err&&err.message)||'操作失败，请刷新后重试'
@@ -155,9 +163,19 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
     this.setData({busy:true})
     const mark=validMark
     const payload={dates:p.dates,token:p.token,currency}
-    const settleKey=this.settleKeys && this.settleKeys[currency] || (this.settleKeys={...(this.settleKeys||{}),[currency]:'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)})})[currency]
-    if(recipient){if(mark && mark.markId)payload.mark_id=mark.markId;await api.markPayment(this.data.tripId,payload,settleKey)}
-    else await api.markPaid(this.data.tripId,payload,settleKey)
+    this.settleAttempts=this.settleAttempts||{}
+    const pending=this.settleAttempts[currency]
+    const settleKey=pending && pending.key || settle.newKey()
+    const body=pending && pending.payload || payload
+    try{
+     if(recipient){if(!pending && mark && mark.markId)body.mark_id=mark.markId;await api.markPayment(this.data.tripId,body,settleKey)}
+     else await api.markPaid(this.data.tripId,body,settleKey)
+     delete this.settleAttempts[currency]
+    }catch(err){
+     if(err && err.code==='NETWORK_ERROR') this.settleAttempts[currency]={key:settleKey,payload:body}
+     else delete this.settleAttempts[currency]
+     throw err
+    }
     wrote=true
    }
    await this.reload()
