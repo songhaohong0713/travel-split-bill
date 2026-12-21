@@ -80,10 +80,10 @@ def _lock_trip(session: DbSession, trip_id: str, owner_id: str | None) -> Trip:
     otherwise SQLite keeps the earlier snapshot.
     """
     if session.get_bind().dialect.name == "sqlite":
-        statement = update(Trip).where(Trip.id == trip_id)
+        locked = update(Trip).where(Trip.id == trip_id)
         if owner_id is not None:
-            statement = statement.where(Trip.owner_id == owner_id)
-        session.execute(statement.values(name=Trip.name))
+            locked = locked.where(Trip.owner_id == owner_id)
+        session.execute(locked.values(name=Trip.name))
         trip = session.get(Trip, trip_id)
         if trip is None or (owner_id is not None and trip.owner_id != owner_id):
             raise _not_found()

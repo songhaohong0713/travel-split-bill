@@ -4,6 +4,7 @@
 !.env.example
 miniprogram/env.local.ts
 backend/.env
+.venv/
 backend/.venv/
 __pycache__/
 *.py[cod]

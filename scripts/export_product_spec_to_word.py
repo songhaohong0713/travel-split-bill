@@ -1,9 +1,8 @@
 from pathlib import Path
+
 from docx import Document
-from docx.enum.section import WD_SECTION
-from docx.enum.style import WD_STYLE_TYPE
+from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT, WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
@@ -209,7 +208,7 @@ def main():
     i = 0
     while i < len(lines):
         line = lines[i].strip()
-        if not line or line.startswith("> 状态") or line.startswith("> 日期") or line.startswith("> 产品形态"):
+        if not line or line.startswith(("> 状态", "> 日期", "> 产品形态")):
             i += 1
             continue
         if line.startswith("# "):

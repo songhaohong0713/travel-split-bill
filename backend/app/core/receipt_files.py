@@ -190,7 +190,7 @@ async def sweep_inbox(storage, *, max_age_seconds: int = 3600) -> None:
         if not name.startswith("inbox/") or not isinstance(stamp, str):
             continue
         try:
-            created = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            created = datetime.fromisoformat(stamp)
         except ValueError:
             continue
         if created.tzinfo is None:

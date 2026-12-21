@@ -363,7 +363,8 @@ async def _matched_openid(request: Request, session, user_id: str) -> str | None
             CloudBasePgUnavailable,
         ) as exc:
             raise _cloudbase_error(exc) from exc
-        stored = rows[0].get("wechat_openid_hash") if rows else None
+        typed_rows = cast(list[dict[str, Any]], rows) if rows else []
+        stored = typed_rows[0].get("wechat_openid_hash") if typed_rows else None
     else:
         user = session.get(User, user_id)
         stored = user.wechat_openid_hash if user is not None else None

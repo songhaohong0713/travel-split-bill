@@ -6,5 +6,8 @@ keys that the SQL tsb_ledger_snapshot and both Python snapshot builders emit
 with the same names and values.
 """
 
-CADENCE_DAILY, CADENCE_TRIP = "daily", "trip"
+from typing import Literal
+
+CADENCE_DAILY: Literal["daily"] = "daily"
+CADENCE_TRIP: Literal["trip"] = "trip"
 SNAPSHOT_CADENCE, SNAPSHOT_END_DATE = "settlement_cadence", "settlement_end_date"

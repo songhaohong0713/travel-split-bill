@@ -13,7 +13,7 @@ from app.db.models import (
 )
 from app.db.session import SessionLocal
 from sqlalchemy import select
-from test_ledger import auth, expense
+from test_ledger import auth
 from test_ledger import ledger as ledger  # noqa: PLC0414
 from test_multi_member_settlement import (
     D1,
@@ -27,7 +27,7 @@ from test_multi_member_settlement import (
     view,
 )
 
-TRIP = lambda base: base.rsplit("/", 1)[1]  # noqa: E731
+TRIP = lambda base: base.rsplit("/", 1)[1]
 
 
 def add(c, base, name="小王", by="a"):
@@ -253,7 +253,7 @@ def test_invite_shows_placeholders_to_newcomers_only(ledger):
 def ledger_people(c, base, user, rename=None):
     """Each person's daily net and balance, and every settlement amount."""
     rename = rename or {}
-    who = lambda m: rename.get(m, m)  # noqa: E731
+    who = lambda m: rename.get(m, m)
     data, days = view(c, base, user)
     return {
         "members": sorted(who(m) for m in data["members"]),
@@ -625,7 +625,7 @@ def test_claim_does_not_hand_other_members_someone_else_to_pay(
     assert p == placeholder_id
     spend(c, base, {p: "100"}, payer="a")
     spend(c, base, {"c": "100"}, payer="b")
-    who = lambda m: claimer if m == p else m  # noqa: E731
+    who = lambda m: claimer if m == p else m
 
     def proposed():
         return sorted(
