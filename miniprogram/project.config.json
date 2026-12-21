@@ -3,5 +3,6 @@
   "compileType": "miniprogram",
   "projectname": "travel-split-bill",
   "miniprogramRoot": "./",
+  "libVersion": "2.23.0",
   "setting": { "es6": true, "postcss": true, "minified": true }
 }

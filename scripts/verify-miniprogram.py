@@ -1,11 +1,21 @@
 """Compile local WXML/WXSS with installed WeChat developer tools; no upload."""
 
 import argparse
+import json
 import subprocess
 import tempfile
 from pathlib import Path
 
 PLACEHOLDER_ENV_ID = "REPLACE_WITH_CLOUDBASE_ENV_ID"
+MIN_LIB_VERSION = "2.23.0"
+
+
+def assert_min_lib_version(root: Path) -> None:
+    config = json.loads((root / "project.config.json").read_text("utf-8"))
+    if config.get("libVersion") != MIN_LIB_VERSION:
+        raise SystemExit(
+            "project.config.json must set libVersion to " + MIN_LIB_VERSION
+        )
 
 
 def assert_cloud_env_configured(root: Path) -> None:
@@ -31,6 +41,7 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1] / "miniprogram"
     assert_cloud_env_configured(root)
+    assert_min_lib_version(root)
     if args.compiler_dir is None:
         print("cloud env id is configured")
         return
