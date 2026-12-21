@@ -86,7 +86,7 @@ def test_cloudbase_recomputes_and_commits_expected_snapshot(monkeypatch):
             c.post(
                 "/v1/trips/t/payments",
                 headers=headers,
-                json={"currency": "CNY", "token": p["token"]},
+                json={"currency": "CNY", "token": p["token"], "dates": p["dates"]},
             ).status_code
             == 409
         )
@@ -105,7 +105,7 @@ def test_cloudbase_concurrent_change_during_commit_returns_conflict(monkeypatch)
             c.post(
                 "/v1/trips/t/payments",
                 headers=headers,
-                json={"currency": "CNY", "token": p["token"]},
+                json={"currency": "CNY", "token": p["token"], "dates": p["dates"]},
             ).status_code
             == 409
         )

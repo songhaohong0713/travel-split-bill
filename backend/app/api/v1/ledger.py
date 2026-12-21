@@ -200,6 +200,7 @@ class Scope(BaseModel):
 
 
 class PaymentRequest(Scope):
+    dates: list[date] = Field(min_length=1, max_length=3660)
     mark_id: str | None = None
     token: str = Field(min_length=64, max_length=64)
     currency: str = Field(pattern=r"^[A-Z]{3}$")
@@ -410,9 +411,7 @@ def requested_transfer(old, body):
             },
         )
     try:
-        scope = settlement_scope(
-            old, [d.isoformat() for d in body.dates] if body.dates is not None else None
-        )
+        scope = settlement_scope(old, [d.isoformat() for d in body.dates])
     except ValueError as exc:
         raise HTTPException(
             422, detail={"code": "INVALID_SETTLEMENT_SCOPE", "message": str(exc)}
