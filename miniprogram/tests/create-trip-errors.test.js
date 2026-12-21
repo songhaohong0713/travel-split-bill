@@ -80,3 +80,24 @@ test('network failure still queues a local trip', async () => {
   assert.equal(trip.offline, true)
   assert.equal(pendingTrips(offline).length, 1)
 })
+
+test('callContainer timeout code queues a local trip', async () => {
+  const { api, offline } = loadApi({
+    callContainer(options) {
+      options.fail({ errMsg: 'cloud.callContainer:fail', errCode: 102002 })
+    },
+  })
+  const trip = await api.createTrip('东京', 'CNY', 'id-timeout')
+  assert.equal(trip.offline, true)
+  assert.equal(pendingTrips(offline).length, 1)
+})
+
+test('missing cloud environment does not create a local trip', async () => {
+  const { api, offline } = loadApi({
+    callContainer(options) {
+      options.fail({ errMsg: 'cloud.callContainer:fail Environment not found', errCode: -601027 })
+    },
+  })
+  await assert.rejects(api.createTrip('东京', 'CNY', 'id-env'), (error) => error.code === 'REQUEST_FAILED')
+  assert.equal(pendingTrips(offline).length, 0)
+})

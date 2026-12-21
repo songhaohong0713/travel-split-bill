@@ -20,13 +20,18 @@ function cloudEnvId() {
 }
 
 function isNetworkFailure(error) {
-  if (!error) return true
+  if (!error) return false
   const errMsg = String(error.errMsg || error.message || "")
   const errCode = error.errCode ?? error.errno
-  if (/timeout|timed out|network|net::|ERR_|连接|网络|offline/i.test(errMsg)) return true
-  if (errCode === -1 || errCode === 5 || errCode === 600001) return true
-  if (/invalid|permission|unauthorized|not exist|parameter|config|env/i.test(errMsg)) return false
-  return /fail/i.test(errMsg) || errMsg === ""
+  // Only explicit timeout or disconnect counts as offline. A bare
+  // "callContainer:fail" is also what a wrong env id or service name returns.
+  // 102002: callContainer request timeout.
+  // https://developers.weixin.qq.com/miniprogram/dev/wxcloudservice/wxcloudrun/src/development/call/faq.html
+  // errno 5: WeChat client timeout. errno 600001 / -1 appear on some
+  // callContainer network failures; keep them only with a timeout/network message
+  // or when the code itself is the documented timeout.
+  if (errCode === 102002 || errCode === 5) return true
+  return /timeout|timed out|network|net::|ERR_|连接失败|网络不可用|offline|断开/i.test(errMsg)
 }
 
 function callFailure(error) {
