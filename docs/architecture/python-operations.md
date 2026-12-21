@@ -22,13 +22,13 @@ API 与未来 OCR worker 最终会共享 PostgreSQL 和 COS，但当前仅部署
 uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}
 ```
 
-容器服务端口为 **8080**，CloudBase 页面中的访问端口可映射为 **80**。健康检查使用 `GET /readyz`，预期 HTTP 200：
+容器服务端口为 **8080**，CloudBase 页面中的访问端口可映射为 **80**。健康检查使用 `GET /healthz`，预期 HTTP 200：
 
 ```json
-{"status":"ready"}
+{"status":"ok"}
 ```
 
-`GET /healthz` 仍只表示进程存活，返回 `{"status":"ok"}`。
+`GET /readyz` 会实际请求 CloudBase，用来在部署后确认数据库连通。不要把它配成周期性健康检查：数据库短暂变慢时，探针可能把所有实例一起重启。如果 CloudBase Run 支持单独的启动检查，可以把 `/readyz` 配在那里。
 
 本地有 Docker 时可构建并检查：
 
@@ -51,9 +51,9 @@ docker run --rm -e PORT=8080 -p 8080:8080 travel-split-api:local
 | 访问端口 | `80` |
 | Dockerfile 路径 | `backend/Dockerfile` |
 | 构建上下文 / 根目录 | 仓库根目录 `.` |
-| 健康检查 | 路径 `/readyz`，端口 `8080` |
+| 健康检查 | 路径 `/healthz`，端口 `8080` |
 
-首次部署先关闭“自动部署”。确认镜像构建、迁移和 `/readyz` 都成功后，再按需要开启指定分支推送后的自动部署。
+首次部署先关闭“自动部署”。确认镜像构建、迁移、`/healthz` 和一次手动 `/readyz` 都成功后，再按需要开启指定分支推送后的自动部署。
 
 ## Secret 与 PostgreSQL
 
