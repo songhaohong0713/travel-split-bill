@@ -181,7 +181,7 @@ function listExpenses(tripId) {
 async function updateExpense(tripId, expenseId, revision, occurredAt, payload) { await requireCalculationVersion(payload);return request(`/v1/trips/${tripId}/expenses/${expenseId}`, { method: "PATCH", data: { revision, occurred_at: occurredAt, payload } }) }
 function deleteExpense(tripId, expenseId) { return request(`/v1/trips/${tripId}/expenses/${expenseId}`, { method: "DELETE" }) }
 async function deleteTrip(tripId) { const result=await request(`/v1/trips/${tripId}`, { method: "DELETE" });require("./offline-trips").forgetTrip(tripId);return result }
-function publishSettlement(tripId, data) { return request(`/v1/trips/${tripId}/settlements/publish`, { method: "POST", data }) }
+function publishSettlement(tripId, data, idempotencyKey) { return request(`/v1/trips/${tripId}/settlements/publish`, { method: "POST", data, header: { "Idempotency-Key": idempotencyKey || uuid4() } }) }
 function createShareLink(tripId, expiresInDays) { return request(`/v1/trips/${tripId}/share-links`, { method: "POST", data: { expires_in_days: expiresInDays } }) }
 function cloudUpload(cloudPath, filePath) {
   return new Promise((resolve, reject) => wx.cloud.uploadFile({
@@ -235,15 +235,15 @@ async function getLedger(tripId) {
   return result
 }
 function previewPayment(tripId, dates = null) { return request(`/v1/trips/${tripId}/payments/preview`, { method: 'POST', data: { dates } }) }
-function markPayment(tripId, data) { return request(`/v1/trips/${tripId}/payments`, { method: 'POST', data }) }
-function revokePayment(tripId, id) { return request(`/v1/trips/${tripId}/payments/${id}/revoke`, { method: 'POST' }) }
+function markPayment(tripId, data, idempotencyKey) { return request(`/v1/trips/${tripId}/payments`, { method: 'POST', data, header: { "Idempotency-Key": idempotencyKey || uuid4() } }) }
+function revokePayment(tripId, id, idempotencyKey) { return request(`/v1/trips/${tripId}/payments/${id}/revoke`, { method: 'POST', header: { "Idempotency-Key": idempotencyKey || uuid4() } }) }
 async function ledgerSummary() { const result=await request('/v1/trips/ledger-summary');if(result.contract_version!==2)result.compatibilityError='服务尚未更新，待结清汇总暂不可用';return result }
 function updateTripDates(tripId, data) {
   const offline=require('./offline-trips')
   if(offline.isLocalTrip(tripId))return Promise.resolve(offline.updateDates(tripId,data))
   return request(`/v1/trips/${tripId}`, {method:'PATCH',data})
 }
-function markPaid(tripId,data) { return request(`/v1/trips/${tripId}/payments/mark-paid`,{method:'POST',data}) }
+function markPaid(tripId,data,idempotencyKey) { return request(`/v1/trips/${tripId}/payments/mark-paid`,{method:'POST',data,header:{ "Idempotency-Key": idempotencyKey || uuid4() }}) }
 function revokePayerMark(tripId,id) { return request(`/v1/trips/${tripId}/payer-marks/${id}/revoke`,{method:'POST'}) }
 module.exports = { markPaid, revokePayerMark, getLedger, previewPayment, markPayment, revokePayment, ledgerSummary, updateTripDates }
 Object.assign(module.exports, { request, login, ensureAuthenticated, createTrip, getExchangeRate, listTrips, listTripMembers, createTripInvite, getTripInvite, acceptTripInvite, createExpense, listExpenses, updateExpense, deleteExpense, deleteTrip, previewSettlement, publishSettlement, createShareLink, uploadReceipt, getReceiptJob, getExpenseReceipt, downloadExpenseReceipt })

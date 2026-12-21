@@ -109,3 +109,11 @@ storage access with those RLS policies. `infra/cloudbase/storage-security-rules.
 is the traditional-mode JSON rule and is not what this database applies.
 Before relying on the view policy, run `SELECT pg_typeof(auth.uid()), auth.uid();`
 and confirm the value is the WeChat openid.
+
+For settlement retries, apply `20261221010000_settlement_idempotency.sql` before
+deploying the matching backend. It adds `tsb_get_idempotency` and
+`tsb_put_idempotency` on the existing `idempotency_keys` table. The previous
+backend does not call those functions. The matching backend still accepts
+requests without `Idempotency-Key`; retries from the new mini program send the
+same key and receive the original result. Deploy the backend before uploading
+that mini program.

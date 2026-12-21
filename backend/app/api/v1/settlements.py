@@ -3,11 +3,17 @@ from typing import Annotated, Literal
 from uuid import uuid4
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.dependencies import CurrentUser, DbSession
+from app.api.idempotency import (
+    fingerprint,
+    load_replay,
+    parse_idempotency_key,
+    remember,
+)
 from app.api.v1.trips import _not_found, require_trip_member
 from app.core.allocation import Allocation
 from app.core.money import Money
@@ -252,7 +258,25 @@ async def publish_settlement(
     http_request: Request,
     session: DbSession,
     user_id: CurrentUser,
-) -> dict[str, object]:
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    key = parse_idempotency_key(idempotency_key)
+    expected = fingerprint(
+        {
+            "op": "publish_settlement",
+            "trip_id": trip_id,
+            "body": body.model_dump(mode="json"),
+        }
+    )
+    replayed = await load_replay(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        session=session,
+        cloud=_cloudbase(http_request),
+    )
+    if replayed is not None:
+        return replayed
     projection = _calculate(body)
     projection["kind"] = "calculation_snapshot"
     cloudbase = _cloudbase(http_request)
@@ -273,13 +297,23 @@ async def publish_settlement(
             raise _cloudbase_error(exc) from exc
         if not isinstance(response, dict) or response.get("not_found"):
             raise _not_found()
-        return {
+        published = {
             "data": {
                 "id": str(response["id"]),
                 "trip_id": trip_id,
                 "result": projection,
             }
         }
+        await remember(
+            key=key,
+            user_id=user_id,
+            expected=expected,
+            status_code=201,
+            response=published,
+            session=session,
+            cloud=cloudbase,
+        )
+        return published
     trip = session.scalar(
         select(Trip).where(Trip.id == trip_id, Trip.owner_id == user_id)
     )
@@ -292,4 +326,14 @@ async def publish_settlement(
     session.flush()
     trip.latest_version_id = version.id
     session.commit()
-    return {"data": {"id": version.id, "trip_id": trip_id, "result": projection}}
+    published = {"data": {"id": version.id, "trip_id": trip_id, "result": projection}}
+    await remember(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        status_code=201,
+        response=published,
+        session=session,
+        cloud=None,
+    )
+    return published

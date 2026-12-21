@@ -28,3 +28,14 @@ def test_publish_persists_latest_immutable_settlement_snapshot(client: TestClien
     assert published['trip_id'] == trip['id']
     assert published['result']['transfers'][0]['amount']['amount'] == '48.50'
     assert 'owner_id' not in str(published)
+
+    retry = client.post(f"/v1/trips/{trip['id']}/settlements/publish", headers=headers, json=payload)
+    changed = client.post(
+        f"/v1/trips/{trip['id']}/settlements/publish",
+        headers=headers,
+        json={**payload, "settlement_currency": "USD"},
+    )
+    assert retry.status_code == 201
+    assert retry.json() == response.json()
+    assert changed.status_code == 409
+    assert changed.json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"

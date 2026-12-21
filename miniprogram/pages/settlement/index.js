@@ -34,7 +34,8 @@ Page({
     if (publishing) return
     if (!tripId || !previewPayload) return wx.showToast({ title: "缺少结算数据，请返回重新预览", icon: "none" })
     this.setData({ publishing: true })
-    publishSettlement(tripId, previewPayload)
+    this.publishKey = this.publishKey || "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const n = Math.floor(Math.random() * 16); return (c === "x" ? n : (n & 0x3) | 0x8).toString(16) })
+    publishSettlement(tripId, previewPayload, this.publishKey)
       .then((published) => {
         return listTripMembers(tripId).catch(() => []).then((members) => {
           this.setData({ published: true, transfers: published.result.transfers || this.data.transfers, currencyGroups: displayGroups(published.result, memberLabelMap(members)) })

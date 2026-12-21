@@ -112,7 +112,8 @@ this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on),
    try{confirmed=await settle.ask(view,kind)}
    catch(err){actionError=(err&&err.message)||'确认框无法打开，请重试';return}
    if(!confirmed)return
-   await settle.perform({api,tripId:this.data.tripId,view,kind,dates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null})
+   this.actionKeys=this.actionKeys||{};const actionKey=this.actionKeys[view.viewKey || index] || (this.actionKeys[view.viewKey || index]='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)}))
+   await settle.perform({api,tripId:this.data.tripId,view,kind,dates:this.data.all?(this.selectedDates && this.selectedDates.length?this.selectedDates:null):null,idempotencyKey:actionKey})
    await this.reload()
   }catch(err){
    actionError=(err&&err.message)||'操作失败，请刷新后重试'
@@ -154,8 +155,9 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
     this.setData({busy:true})
     const mark=validMark
     const payload={dates:p.dates,token:p.token,currency}
-    if(recipient){if(mark && mark.markId)payload.mark_id=mark.markId;await api.markPayment(this.data.tripId,payload)}
-    else await api.markPaid(this.data.tripId,payload)
+    const settleKey=this.settleKeys && this.settleKeys[currency] || (this.settleKeys={...(this.settleKeys||{}),[currency]:'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)})})[currency]
+    if(recipient){if(mark && mark.markId)payload.mark_id=mark.markId;await api.markPayment(this.data.tripId,payload,settleKey)}
+    else await api.markPaid(this.data.tripId,payload,settleKey)
     wrote=true
    }
    await this.reload()
@@ -170,7 +172,7 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
   if(!records.length)return
   const affected=orderedDates(records.flatMap(p=>(p.allocations||[]).map(a=>a.date)));if(!await ui.confirm('将撤销以下日期的结清：'+affected.map(d=>ui.dateTitle(d)).join('、')+'。历史转账记录仍会保留；如有后续结清依赖，需先撤销后续记录。','撤销结清？'))return
   this.setData({busy:true,error:''})
-  try{for(const p of records)await api.revokePayment(this.data.tripId,p.id);await this.reload()}
+  try{for(const p of records){this.revokeKeys=this.revokeKeys||{};this.revokeKeys[p.id]=this.revokeKeys[p.id]||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)});await api.revokePayment(this.data.tripId,p.id,this.revokeKeys[p.id])}await this.reload()}
   catch(err){await this.reload();this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:false})}
  },
  copyAmount(e){const p=this.data.transfers[Number(e.currentTarget.dataset.index || 0)];if(p)wx.setClipboardData({data:p.amount})},

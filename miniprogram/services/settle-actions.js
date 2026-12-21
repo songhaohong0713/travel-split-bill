@@ -3,7 +3,7 @@
 // that changed meanwhile, and the action goes to the same pair and amount.
 const multiBill = require('./multi-bill')
 
-async function perform({ api, tripId, view, kind, dates = null }) {
+async function perform({ api, tripId, view, kind, dates = null, idempotencyKey = null }) {
   const withMark = kind === 'confirm' && view.markId
   const p = await api.previewPayment(tripId, withMark ? view.markDates : dates)
   const transfers = p.transfers || p.groups || []
@@ -18,7 +18,8 @@ async function perform({ api, tripId, view, kind, dates = null }) {
     if (withMark) payload.mark_id = view.markId
     else if (fresh.plan_id) payload.plan_id = fresh.plan_id
   }
-  return kind === 'paid' ? api.markPaid(tripId, payload) : api.markPayment(tripId, payload)
+  const key = idempotencyKey || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 0x3) | 0x8).toString(16) })
+  return kind === 'paid' ? api.markPaid(tripId, payload, key) : api.markPayment(tripId, payload, key)
 }
 
 function ask(view, kind) {
