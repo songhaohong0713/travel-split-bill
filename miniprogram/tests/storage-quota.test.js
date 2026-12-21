@@ -114,6 +114,37 @@ test('login retries token storage after clearing ledger cache', async () => {
   assert.equal(storage['travel:v2:ledger:a:trip-1'], undefined)
 })
 
+test('failed ledger cache write drops the stale cached ledger', () => {
+  const storage = {
+    'travel:v2:account': 'a',
+    'travel:v2:ledger:a:trip-1': { days: [{ date: 'old' }] },
+    'travel:v2:ledger-index:a': ['trip-1'],
+  }
+  const offline = loadOffline(storage, {
+    failWrites: (key) => key === 'travel:v2:ledger:a:trip-1',
+  })
+  offline.cacheLedger('trip-1', { days: [{ date: 'new' }] })
+  assert.equal(offline.readLedger('trip-1'), null)
+})
+
+test('account switch fails closed when storage stays full', () => {
+  const storage = { 'travel:v2:account': 'a' }
+  const offline = loadOffline(storage, {
+    failWrites: (key) => key === 'travel:v2:account',
+  })
+  assert.throws(() => offline.setAccount('b'), (error) => error.code === 'STORAGE_FULL')
+  assert.equal(offline.account(), 'a')
+})
+
+test('legacy ledger caches are adopted into the eviction index', () => {
+  const storage = { 'travel:v2:account': 'a' }
+  for (let i = 1; i <= 10; i++) storage['travel:v2:ledger:a:legacy-' + i] = { days: [i] }
+  const offline = loadOffline(storage)
+  offline.adoptLegacyLedgers()
+  const kept = Object.keys(storage).filter((key) => key.indexOf('travel:v2:ledger:a:') === 0)
+  assert.equal(kept.length, offline.LEDGER_CACHE_LIMIT)
+})
+
 test('token refresh retries storage after a quota error', async () => {
   const storage = {
     access_token: 'old',

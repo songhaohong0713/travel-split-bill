@@ -14,7 +14,12 @@ function remove(key) {
   } catch(_) {}
 }
 function account() { return read('travel:v2:account','') }
-function setAccount(id) { write('travel:v2:account',String(id || '')) }
+function setAccount(id) {
+  const next=String(id || '')
+  if(write('travel:v2:account', next)) return
+  clearLedgerCaches()
+  if(!write('travel:v2:account', next)) throw {code:'STORAGE_FULL', message:'本地存储空间不足，请清理后重试'}
+}
 function ledgerKey(id) { return 'travel:v2:ledger:'+account()+':'+id }
 function ledgerIndexKey() { return 'travel:v2:ledger-index:'+account() }
 function ledgerIndex() { return read(ledgerIndexKey(),[]) }
@@ -83,6 +88,31 @@ function syncPending(api) {
 function forgetTrip(id){const key='travel:v2:trips:'+account();write(key,read(key,[]).filter(t=>t.id!==id));write('travel:v2:home-summary:'+account(),null);remove(ledgerKey(id));write(ledgerIndexKey(),ledgerIndex().filter(item=>item!==id))}
 function cacheHomeSummary(summary) { write('travel:v2:home-summary:'+account(),summary) }
 function readHomeSummary() { return read('travel:v2:home-summary:'+account(),null) }
-function cacheLedger(id,ledger) { if(write(ledgerKey(id),ledger)) rememberLedgerIndex(id) }
+function adoptLegacyLedgers() {
+  try {
+    const info=typeof wx.getStorageInfoSync==='function' ? wx.getStorageInfoSync() : null
+    const prefix='travel:v2:ledger:'
+    for(const key of (info && info.keys) || []) {
+      const text=String(key)
+      if(text.indexOf(prefix)!==0 || text.indexOf('travel:v2:ledger-index:')===0) continue
+      const rest=text.slice(prefix.length)
+      const split=rest.indexOf(':')
+      if(split<0) { remove(text); continue }
+      const owner=rest.slice(0,split), id=rest.slice(split+1)
+      if(!owner || !id) { remove(text); continue }
+      const indexKey='travel:v2:ledger-index:'+owner
+      const index=read(indexKey,[])
+      if(index.indexOf(id)>=0) continue
+      const next=[id,...index]
+      write(indexKey, next.slice(0,LEDGER_CACHE_LIMIT))
+      for(const old of next.slice(LEDGER_CACHE_LIMIT)) remove(prefix+owner+':'+old)
+    }
+  } catch(_) {}
+}
+function cacheLedger(id,ledger) {
+  if(write(ledgerKey(id),ledger)) rememberLedgerIndex(id)
+  else remove(ledgerKey(id))
+}
 function readLedger(id) { return read(ledgerKey(id),null) }
-module.exports={forgetTrip,cacheHomeSummary,readHomeSummary,account,setAccount,pending,listCachedTrips,rememberTrips,enqueueTrip,syncPending,isLocalTrip,localTrip,updateDates,cacheLedger,readLedger,clearLedgerCaches,LEDGER_CACHE_LIMIT}
+adoptLegacyLedgers()
+module.exports={forgetTrip,cacheHomeSummary,readHomeSummary,account,setAccount,pending,listCachedTrips,rememberTrips,enqueueTrip,syncPending,isLocalTrip,localTrip,updateDates,cacheLedger,readLedger,clearLedgerCaches,adoptLegacyLedgers,LEDGER_CACHE_LIMIT}
