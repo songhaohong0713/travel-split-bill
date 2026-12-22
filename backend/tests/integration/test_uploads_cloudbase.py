@@ -1,4 +1,5 @@
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from app.api.v1.auth import create_access_token
@@ -131,3 +132,42 @@ def test_concurrent_trip_delete_requeues_compensation_if_storage_delete_fails(cl
         if method == "POST /receipt_cleanup"
     ]
     assert queued == list(app.state.receipt_storage.objects)
+
+
+@pytest.mark.parametrize(
+    ("age_minutes", "expected"),
+    [(6, ("failed", "OCR_TIMEOUT")), (4, ("processing", None))],
+)
+def test_cloudbase_abandoned_receipt_job_is_reported_as_timed_out(
+    client: tuple[TestClient, FakeCloudBasePg],
+    monkeypatch: pytest.MonkeyPatch,
+    age_minutes: int,
+    expected: tuple[str, str | None],
+) -> None:
+    test_client, provider = client
+    created_at = (datetime.now(UTC) - timedelta(minutes=age_minutes)).isoformat()
+    calls = []
+
+    async def request(method: str, path: str, **kwargs: object) -> list[object]:
+        calls.append((method, path))
+        if path == "/receipt_jobs":
+            return [
+                {
+                    "id": "job",
+                    "image_id": "image",
+                    "status": "processing",
+                    "attempts": 0,
+                    "candidates_json": None,
+                    "error_code": None,
+                }
+            ]
+        return [{"id": "image", "created_at": created_at}]
+
+    monkeypatch.setattr(provider, "request", request)
+    data = test_client.get(
+        "/v1/receipt-jobs/job",
+        headers={"Authorization": f"Bearer {create_access_token('owner')}"},
+    ).json()["data"]
+
+    assert (data["status"], data["error_code"]) == expected
+    assert calls == [("GET", "/receipt_jobs"), ("GET", "/receipt_images")]

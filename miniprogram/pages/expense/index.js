@@ -5,6 +5,9 @@ const money=require('../../services/money')
 const ui=require('../../services/ledger-view')
 const {tripMemberChoices}=require('../../services/member-labels')
 const multiBill=require('../../services/multi-bill')
+// Recognition takes about 90 seconds at most. Counted while the page is open, so
+// time spent in the background does not use it up.
+const OCR_POLL_SECONDS=120
 function memberPeople(next){return multiBill.people((next.memberOptions||[]).map(m=>({id:m.id,nickname:m.nickname||m.label,is_current:String(m.id)===String(next.currentMemberId)||!!m.isCurrent,is_placeholder:!!m.placeholder})),next.currentMemberId)}
 function memberColor(who,id){return (who[String(id)]||{}).color||'#8F8C84'}
 function convertedMoney(next,amount,approx){const target=next.settlementCurrency||'CNY';return (next.currency!==target||next.actualPaymentAmount?money.formatCodeMoney:money.formatMoney)(target,amount,{approx:!!approx})}
@@ -115,21 +118,39 @@ this.sync({splitMode:'custom',splitChanged:true,financialChanged:true,customShar
  },
  stopOcrProgress(){if(this.ocrProgressTimer)clearInterval(this.ocrProgressTimer);this.ocrProgressTimer=null;this.setData({reading:false})},
  continueManual(){this.ocrGeneration=(this.ocrGeneration||0)+1;if(this.ocrTimer)clearTimeout(this.ocrTimer);this.stopOcrProgress();this.setData({ocrStatus:'已切换手动录入'})},
+ // A result may have arrived since polling stopped, so look once before sending
+ // the image again.
+ async retryOcr(){
+  const {receiptJobId:id,receiptPath:path}=this.data;
+  if(!id||!path||this.data.reading||this.data.uploadingReceipt||this.data.saving)return;
+  const generation=(this.ocrGeneration||0)+1;this.ocrGeneration=generation;
+  this.setData({reading:true,ocrRetryable:false,ocrElapsed:0,ocrStage:'正在查询识别结果',ocrStatus:''});
+  const job=await api.getReceiptJob(id).catch(()=>null);
+  if(this.stopped||generation!==this.ocrGeneration)return;
+  if(job&&(job.status==='needs_review'||job.status==='completed')){this.markDirty();this.stopOcrProgress();return this.applyCandidates(job.candidates||[])}
+  return this.startOcr(path);
+ },
+ expireOcr(){
+  this.ocrGeneration=(this.ocrGeneration||0)+1;if(this.ocrTimer)clearTimeout(this.ocrTimer);
+  this.stopOcrProgress();this.setData({ocrRetryable:true,ocrStatus:'识别超时，可重试或手动填写'});
+ },
  async startOcr(path){
-  this.markDirty();const generation=(this.ocrGeneration||0)+1;this.ocrGeneration=generation;
+  // Retrying must not lose a receipt that is already stored.
+  const stored=this.data.receiptPath===path?this.data.receiptJobId:'';
+  this.ocrPolledSeconds=null;this.markDirty();const generation=(this.ocrGeneration||0)+1;this.ocrGeneration=generation;
   if(this.ocrTimer)clearTimeout(this.ocrTimer);this.stopOcrProgress();this.ocrStartedAt=Date.now();
-  this.setData({receiptPath:path,receiptJobId:'',uploadingReceipt:true,receiptStatus:'none',receiptAttachmentPending:false,receiptError:'',reading:true,receiptRecognized:false,ocrElapsed:0,ocrStage:'正在上传小票',ocrStatus:''});
-  this.ocrProgressTimer=setInterval(()=>{if(!this.stopped&&generation===this.ocrGeneration)this.setData({ocrElapsed:Math.floor((Date.now()-this.ocrStartedAt)/1000)})},1000);
-  try{const job=await api.uploadReceipt(this.data.tripId,path);if(this.stopped)return;if(this.data.receiptPath===path)this.setData({receiptJobId:job.id,receiptStatus:'available',uploadingReceipt:false});if(generation!==this.ocrGeneration)return;this.setData({ocrStage:'小票已上传，等待识别'});await this.pollOcr(job.id,generation)}
-  catch(e){if(!this.stopped&&this.data.receiptPath===path)this.setData({receiptError:e.message||'小票图片保存失败，请重试'});if(generation===this.ocrGeneration){this.stopOcrProgress();this.setData({ocrStatus:'小票上传失败，可重试或手动填写'})}}
+  this.setData({receiptPath:path,receiptJobId:'',uploadingReceipt:true,receiptStatus:'none',receiptAttachmentPending:false,receiptError:'',reading:true,receiptRecognized:false,ocrRetryable:false,ocrElapsed:0,ocrStage:'正在上传小票',ocrStatus:''});
+  this.ocrProgressTimer=setInterval(()=>{if(this.stopped||generation!==this.ocrGeneration)return;this.setData({ocrElapsed:Math.floor((Date.now()-this.ocrStartedAt)/1000)});if(this.ocrPolledSeconds!=null&&++this.ocrPolledSeconds>=OCR_POLL_SECONDS)this.expireOcr()},1000);
+  try{const job=await api.uploadReceipt(this.data.tripId,path);if(this.stopped)return;if(this.data.receiptPath===path)this.setData({receiptJobId:job.id,receiptStatus:'available',uploadingReceipt:false});if(generation!==this.ocrGeneration)return;this.setData({ocrStage:'小票已上传，等待识别'});this.ocrPolledSeconds=0;await this.pollOcr(job.id,generation)}
+  catch(e){if(!this.stopped&&this.data.receiptPath===path)this.setData({receiptError:e.message||'小票图片保存失败，请重试',...(stored?{receiptJobId:stored,receiptStatus:'available',ocrRetryable:true}:{})});if(generation===this.ocrGeneration){this.stopOcrProgress();this.setData({ocrStatus:'小票上传失败，可重试或手动填写'})}}
   finally{if(!this.stopped&&this.data.receiptPath===path)this.setData({uploadingReceipt:false})}
  },
  async pollOcr(id,generation=this.ocrGeneration){
   try{const job=await api.getReceiptJob(id);if(this.stopped||generation!==this.ocrGeneration)return;
    if(job.status==='needs_review'||job.status==='completed'){this.stopOcrProgress();await this.applyCandidates(job.candidates||[]);return}
    if(job.status==='queued'||job.status==='processing'){this.setData({ocrStage:job.status==='queued'?'小票已上传，排队等待识别':'正在识别商品和日期'});this.ocrTimer=setTimeout(()=>this.pollOcr(id,generation),1500);return}
-   this.stopOcrProgress();this.setData({ocrStatus:'识别失败，可手动填写'})
-  }catch(_){if(generation===this.ocrGeneration){this.stopOcrProgress();this.setData({ocrStatus:'识别状态查询失败，可手动填写'})}}
+   this.stopOcrProgress();this.setData({ocrRetryable:true,ocrStatus:'识别失败，可重试或手动填写'})
+  }catch(_){if(generation===this.ocrGeneration){this.stopOcrProgress();this.setData({ocrRetryable:true,ocrStatus:'识别状态查询失败，可重试或手动填写'})}}
  },
  async confirmReceiptDate(){
   const d=this.data;if(!d.receiptDate || !d.dateFromReceipt || !form.receiptDateIssue(d))return true;
@@ -141,7 +162,7 @@ this.sync({splitMode:'custom',splitChanged:true,financialChanged:true,customShar
    return true;
   }finally{this.setData({dateDecisionPending:false})}
  },
- async applyCandidates(candidates){const metadata=candidates.find(c=>c.merchant||c.occurred_at)||{},currency=(candidates.find(c=>this.data.currencies.includes(c.currency))||{}).currency||this.data.currency;const items=candidates.filter(c=>Number(c.amount)>0).map((c,index)=>({id:`ocr-${index}`,name:c.translated_text||c.source_text||'消费',amount:String(c.amount),owner:'equal'})),total=candidates.find(c=>c.total_amount||c.total);this.sync({splitMode:items.length>1?'items':'even',splitChanged:true,financialChanged:true,receiptRecognized:true,receiptDate:metadata.occurred_at||'',dateFromReceipt:!!metadata.occurred_at,dateTouched:!!metadata.occurred_at||this.data.dateTouched,title:metadata.merchant||this.data.title,occurredAt:metadata.occurred_at||this.data.occurredAt,items,amount:String(total&&(total.total_amount||total.total)||form.decimal(items.reduce((s,i)=>s+form.units(i.amount,currency),BigInt(0)),currency)),currency,ocrStatus:'已识别，请核对金额和日期'});await this.confirmReceiptDate();if(!metadata.occurred_at || this.data.occurredAt===metadata.occurred_at)this.refreshRate()},
+ async applyCandidates(candidates){const metadata=candidates.find(c=>c.merchant||c.occurred_at)||{},currency=(candidates.find(c=>this.data.currencies.includes(c.currency))||{}).currency||this.data.currency;const items=candidates.filter(c=>Number(c.amount)>0).map((c,index)=>({id:`ocr-${index}`,name:c.translated_text||c.source_text||'消费',amount:String(c.amount),owner:'equal'})),total=candidates.find(c=>c.total_amount||c.total);this.sync({splitMode:items.length>1?'items':'even',splitChanged:true,financialChanged:true,receiptRecognized:true,receiptDate:metadata.occurred_at||'',dateFromReceipt:!!metadata.occurred_at,dateTouched:!!metadata.occurred_at||this.data.dateTouched,title:metadata.merchant||this.data.title,occurredAt:metadata.occurred_at||this.data.occurredAt,items,amount:String(total&&(total.total_amount||total.total)||form.decimal(items.reduce((s,i)=>s+form.units(i.amount,currency),BigInt(0)),currency)),currency,ocrRetryable:false,ocrStatus:'已识别，请核对金额和日期'});await this.confirmReceiptDate();if(!metadata.occurred_at || this.data.occurredAt===metadata.occurred_at)this.refreshRate()},
  onUnload(){this.stopped=true;this.receiptReadSequence=(this.receiptReadSequence||0)+1;this.ocrGeneration=(this.ocrGeneration||0)+1;if(this.ocrProgressTimer)clearInterval(this.ocrProgressTimer);if(this.ocrTimer)clearTimeout(this.ocrTimer);if(this.previewTimer)clearTimeout(this.previewTimer)},
  markDirty(attachmentOnly=false){if(!attachmentOnly){this.formEdited=true;this.setData({receiptOnlyChanged:false})}if(wx.enableAlertBeforeUnload)wx.enableAlertBeforeUnload({message:'这笔消费还未保存，确定离开？'})},
  clearGuard(){if(wx.disableAlertBeforeUnload)wx.disableAlertBeforeUnload()},
@@ -186,7 +207,7 @@ this.sync({splitMode:'custom',splitChanged:true,financialChanged:true,customShar
   if(moved || options.deleted){const pages=typeof getCurrentPages==='function'?getCurrentPages():[],index=pages.map(p=>p.route==='pages/trip-detail/index'&&p.data.tripId===this.data.tripId).lastIndexOf(true);if(index>=0&&index<pages.length-1&&wx.navigateBack)wx.navigateBack({delta:pages.length-1-index,fail:fallback});else fallback();return}
   if(wx.navigateBack)wx.navigateBack({delta:1,fail:fallback});else fallback();
  },
- async save(e){if(this.data.saving||this.data.uploadingReceipt||this.data.reading||this.data.dateDecisionPending)return;if(!await this.confirmReceiptDate() || this.data.saving||this.data.uploadingReceipt||this.data.reading)return;const error=form.validate(this.data);if(error){this.setData({error});return}const keep=!!(e&&e.currentTarget&&e.currentTarget.dataset.continue);this.setData({saving:true,error:''});try{if(!this.data.expenseId&&!this.draftKey){this.draftKey='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)});this.setData({draftBillId:this.draftKey})}const d=this.data,payload=form.buildPayload(d);if(d.expenseId)await api.updateExpense(d.tripId,d.expenseId,d.revision,d.occurredAt,payload);else {await api.createExpense(d.tripId,d.occurredAt,payload,this.draftKey);this.draftKey=null;this.setData({draftBillId:''});}this.clearGuard();if(keep){this.sync({expenseId:'',originalOccurredAt:'',originalPayload:null,originalCurrency:'',title:'',amount:'',items:[],adjustments:[],customShares:{},receiptPath:'',receiptJobId:'',receiptStatus:'none',receiptAttachmentPending:false,receiptOnlyChanged:false,receiptError:'',receiptDate:'',receiptRecognized:false,dateFromReceipt:false,actualPaymentAmount:'',paymentToSettlementRate:'',paymentToSettlementRateSource:'',splitMode:'even',splitChanged:false,financialChanged:false,ocrStatus:'',showMore:false,dateTouched:false,occurredAt:form.defaultOccurredAt({start_date:this.data.tripStartDate,end_date:this.data.tripEndDate},this.data.today)});this.refreshRate();if(wx.showActionSheet)wx.showActionSheet({itemList:['拍照或选小票','手动记一笔'],success:r=>{if(r.tapIndex===0)this.chooseReceipt()}})}else this.returnSource()}catch(e){if(e.code==='IDEMPOTENCY_KEY_REUSED'&&e.expense_id){this.clearGuard();if(wx.showToast)wx.showToast({title:'上一次已保存',icon:'none'});const url=`/pages/expense/index?tripId=${encodeURIComponent(this.data.tripId)}&expenseId=${encodeURIComponent(e.expense_id)}&date=${encodeURIComponent(e.occurred_at||this.data.occurredAt)}&name=${encodeURIComponent(this.data.tripName||'')}`;if(wx.redirectTo){this.draftKey=null;this.setData({draftBillId:'',error:''});wx.redirectTo({url})}else this.setData({error:'上一次已保存'})}else this.setData({error:e.message||'保存失败，请重试'})}finally{this.setData({saving:false})}},
+ async save(e){if(this.data.saving||this.data.uploadingReceipt||this.data.reading||this.data.dateDecisionPending)return;if(!await this.confirmReceiptDate() || this.data.saving||this.data.uploadingReceipt||this.data.reading)return;const error=form.validate(this.data);if(error){this.setData({error});return}const keep=!!(e&&e.currentTarget&&e.currentTarget.dataset.continue);this.setData({saving:true,error:''});try{if(!this.data.expenseId&&!this.draftKey){this.draftKey='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)});this.setData({draftBillId:this.draftKey})}const d=this.data,payload=form.buildPayload(d);if(d.expenseId)await api.updateExpense(d.tripId,d.expenseId,d.revision,d.occurredAt,payload);else {await api.createExpense(d.tripId,d.occurredAt,payload,this.draftKey);this.draftKey=null;this.setData({draftBillId:''});}this.clearGuard();if(keep){this.sync({expenseId:'',originalOccurredAt:'',originalPayload:null,originalCurrency:'',title:'',amount:'',items:[],adjustments:[],customShares:{},receiptPath:'',receiptJobId:'',receiptStatus:'none',receiptAttachmentPending:false,receiptOnlyChanged:false,receiptError:'',receiptDate:'',receiptRecognized:false,dateFromReceipt:false,actualPaymentAmount:'',paymentToSettlementRate:'',paymentToSettlementRateSource:'',splitMode:'even',splitChanged:false,financialChanged:false,ocrStatus:'',ocrRetryable:false,showMore:false,dateTouched:false,occurredAt:form.defaultOccurredAt({start_date:this.data.tripStartDate,end_date:this.data.tripEndDate},this.data.today)});this.refreshRate();if(wx.showActionSheet)wx.showActionSheet({itemList:['拍照或选小票','手动记一笔'],success:r=>{if(r.tapIndex===0)this.chooseReceipt()}})}else this.returnSource()}catch(e){if(e.code==='IDEMPOTENCY_KEY_REUSED'&&e.expense_id){this.clearGuard();if(wx.showToast)wx.showToast({title:'上一次已保存',icon:'none'});const url=`/pages/expense/index?tripId=${encodeURIComponent(this.data.tripId)}&expenseId=${encodeURIComponent(e.expense_id)}&date=${encodeURIComponent(e.occurred_at||this.data.occurredAt)}&name=${encodeURIComponent(this.data.tripName||'')}`;if(wx.redirectTo){this.draftKey=null;this.setData({draftBillId:'',error:''});wx.redirectTo({url})}else this.setData({error:'上一次已保存'})}else this.setData({error:e.message||'保存失败，请重试'})}finally{this.setData({saving:false})}},
  async deleteExpense(){
   if(!this.data.canDelete||this.data.deleting||this.data.saving)return;
   const confirmed=await new Promise(resolve=>wx.showModal({title:'删除这笔消费？',content:'删除后当天账单会重新计算。',success:r=>resolve(r.confirm),fail:()=>resolve(false)}));

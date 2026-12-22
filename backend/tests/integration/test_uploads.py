@@ -1,11 +1,13 @@
 import logging
 from collections.abc import Generator
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 from app.api.v1.auth import create_access_token
 from app.api.v1.uploads import _recognize
-from app.db.session import configure_database, create_schema, drop_schema
+from app.db.models import ReceiptImage, ReceiptJob
+from app.db.session import SessionLocal, configure_database, create_schema, drop_schema
 from app.main import app
 from app.providers.deepseek_receipt_ai import DeepSeekReceiptAiError
 from fastapi.testclient import TestClient
@@ -92,3 +94,37 @@ def test_receipt_job_rejects_invalid_image_bytes(client: TestClient) -> None:
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("status", "age_minutes", "expected"),
+    [
+        ("queued", 6, ("failed", "OCR_TIMEOUT")),
+        ("processing", 6, ("failed", "OCR_TIMEOUT")),
+        ("queued", 4, ("queued", None)),
+        ("processing", 4, ("processing", None)),
+        ("needs_review", 60, ("needs_review", None)),
+    ],
+)
+def test_abandoned_receipt_job_is_reported_as_timed_out(
+    client: TestClient, status: str, age_minutes: int, expected: tuple[str, str | None]
+) -> None:
+    headers = {"Authorization": f"Bearer {create_access_token('owner')}"}
+    trip = client.post('/v1/trips', headers=headers, json={'name': '东京', 'default_currency': 'JPY', 'timezone_offset_minutes': 0}).json()['data']
+    job_id = client.post(
+        '/v1/receipt-jobs',
+        headers=headers,
+        data={'trip_id': trip['id']},
+        files={'file': ('receipt.jpg', jpeg(), 'image/jpeg')},
+    ).json()['data']['id']
+    with SessionLocal() as session:
+        job = session.get(ReceiptJob, job_id)
+        job.status = status
+        session.get(ReceiptImage, job.image_id).created_at = datetime.now(UTC) - timedelta(minutes=age_minutes)
+        session.commit()
+
+    data = client.get(f"/v1/receipt-jobs/{job_id}", headers=headers).json()['data']
+
+    assert (data['status'], data['error_code']) == expected
+    with SessionLocal() as session:
+        assert session.get(ReceiptJob, job_id).status == status
