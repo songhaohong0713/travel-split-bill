@@ -19,29 +19,58 @@ function cloudEnvId() {
   return env
 }
 
+function isNetworkFailure(error) {
+  if (!error) return false
+  const errMsg = String(error.errMsg || error.message || "")
+  const errCode = error.errCode ?? error.errno
+  // Only explicit timeout or disconnect counts as offline. A bare
+  // "callContainer:fail" is also what a wrong env id or service name returns.
+  // 102002: callContainer request timeout.
+  // https://developers.weixin.qq.com/miniprogram/dev/wxcloudservice/wxcloudrun/src/development/call/faq.html
+  // errno 5: WeChat client timeout. errno 600001 / -1 appear on some
+  // callContainer network failures; keep them only with a timeout/network message
+  // or when the code itself is the documented timeout.
+  if (errCode === 102002 || errCode === 5) return true
+  return /timeout|timed out|network|net::|ERR_|连接失败|网络不可用|offline|断开/i.test(errMsg)
+}
+
+function callFailure(error) {
+  const errMsg = String((error && (error.errMsg || error.message)) || "")
+  if (isNetworkFailure(error)) {
+    return {
+      code: "NETWORK_ERROR",
+      message: /timeout|timed out/i.test(errMsg) ? "网络超时，请稍后重试" : "网络不可用，请稍后重试",
+      errMsg
+    }
+  }
+  return { code: "REQUEST_FAILED", message: errMsg || "请求未完成", errMsg }
+}
+
 function rawRequest(path, options = {}) {
   return new Promise((resolve, reject) => {
     let env
     try { env = cloudEnvId() } catch (error) { reject(error); return }
-    wx.cloud.callContainer({
-      config: { env },
-      path,
-      method: options.method || "GET",
-      data: options.data,
-      timeout: 15000,
-      header: {
-        "X-Client-Timezone-Offset": String(new Date().getTimezoneOffset()),
-        ...authorizationHeader(),
-        ...(options.header || {}),
-        "X-WX-SERVICE": app.globalData.cloudService || "travel-split-api"
-      },
-      success(response) {
-        const body = callBody(response.data)
-        if (response.statusCode >= 200 && response.statusCode < 300) return resolve(body && body.data)
-        reject({ ...(body && body.error || { code: "NETWORK_ERROR", message: "请求未完成" }), statusCode: response.statusCode })
-      },
-      fail() { reject({ code: "NETWORK_ERROR", message: "网络不可用，请稍后重试" }) }
-    })
+    try {
+      wx.cloud.callContainer({
+        config: { env },
+        path,
+        method: options.method || "GET",
+        data: options.data,
+        timeout: 15000,
+        header: {
+          "X-Client-Timezone-Offset": String(new Date().getTimezoneOffset()),
+          ...authorizationHeader(),
+          ...(options.header || {}),
+          "X-WX-SERVICE": app.globalData.cloudService || "travel-split-api"
+        },
+        success(response) {
+          const body = callBody(response.data)
+          if (response.statusCode >= 200 && response.statusCode < 300) return resolve(body && body.data)
+          reject({ ...(body && body.error || { code: "REQUEST_FAILED", message: "请求未完成" }), statusCode: response.statusCode })
+        },
+        fail(error) { reject(callFailure(error)) }
+      })
+    } catch (error) { reject(error) }
   })
 }
 
@@ -96,8 +125,9 @@ async function createTrip(name, defaultCurrency, clientId, extra = {}) {
     return await request('/v1/trips',{method:'POST',data:{client_id:id,name,default_currency:defaultCurrency,timezone_offset_minutes:new Date().getTimezoneOffset(),...extra}})
   }
   catch(error) {
-    if(error.statusCode && error.statusCode<500)throw error
-    return require('./offline-trips').enqueueTrip(name,defaultCurrency,extra,id)
+    if(error && error.code==="NETWORK_ERROR" && !error.statusCode)
+      return require('./offline-trips').enqueueTrip(name,defaultCurrency,extra,id)
+    throw error
   }
 }
 function getExchangeRate(date, fromCurrency, toCurrency) { return request(`/v1/exchange-rates?date=${encodeURIComponent(date)}&from_currency=${encodeURIComponent(fromCurrency)}&to_currency=${encodeURIComponent(toCurrency)}`) }
