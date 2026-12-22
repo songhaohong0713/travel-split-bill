@@ -134,7 +134,7 @@ this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on),
  async revokeMark(e){
   const view=this.data.multi?this.data.multiRows[Number(e.currentTarget.dataset.index)]:{markId:e.currentTarget.dataset.id || this.data.payerWaitMarkId}
   if(!view || !view.markId || this.data.busy)return
-  if(!await ui.confirm('撤销后对方会看到这笔回到待付款。','撤销付款标记？'))return
+  if(!await ui.confirmOnce(this,'撤销后对方会看到这笔回到待付款。','撤销付款标记？'))return
   this.setData({busy:true,error:''})
   try{await api.revokePayerMark(this.data.tripId,view.markId)
 await this.reload()}
@@ -188,7 +188,7 @@ this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:f
   const pool=this.data.multi?(this.ledgerPayments || []):this.data.payments
   const records=id?pool.filter(p=>p.id===id):pool.filter(p=>!p.revoked_at)
   if(!records.length)return
-  const affected=orderedDates(records.flatMap(p=>(p.allocations||[]).map(a=>a.date)));if(!await ui.confirm('将撤销以下日期的结清：'+affected.map(d=>ui.dateTitle(d)).join('、')+'。历史转账记录仍会保留；如有后续结清依赖，需先撤销后续记录。','撤销结清？'))return
+  const affected=orderedDates(records.flatMap(p=>(p.allocations||[]).map(a=>a.date)));if(!await ui.confirmOnce(this,'将撤销以下日期的结清：'+affected.map(d=>ui.dateTitle(d)).join('、')+'。历史转账记录仍会保留；如有后续结清依赖，需先撤销后续记录。','撤销结清？'))return
   this.setData({busy:true,error:''})
   try{for(const p of records){this.revokeKeys=this.revokeKeys||{};this.revokeKeys[p.id]=this.revokeKeys[p.id]||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)});await api.revokePayment(this.data.tripId,p.id,this.revokeKeys[p.id])}await this.reload()}
   catch(err){await this.reload();this.setData({error:err.message || '撤销失败'})}finally{this.setData({busy:false})}

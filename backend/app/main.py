@@ -24,6 +24,7 @@ from app.core.ledger import client_timezone_offset
 from app.providers.cloudbase_pg import (
     CloudBasePgClient,
     CloudBasePgConfigurationError,
+    CloudBasePgError,
     CloudBasePgRequestError,
     CloudBasePgUnavailable,
 )
@@ -199,6 +200,23 @@ async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse
     else:
         error = {"code": "HTTP_ERROR", "message": str(exc.detail)}
     return JSONResponse(status_code=exc.status_code, content={"error": error})
+
+
+@app.exception_handler(CloudBasePgError)
+async def database_error(request: Request, exc: CloudBasePgError) -> JSONResponse:
+    """Last resort for endpoints that do not handle a database failure themselves."""
+    request_id = getattr(request.state, "request_id", "")
+    logger.error("database_request_failed request_id=%s", request_id, exc_info=exc)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "error": {
+                "code": "DATABASE_UNAVAILABLE",
+                "message": "服务暂时不可用，请稍后重试",
+                "request_id": request_id,
+            }
+        },
+    )
 
 
 @app.get("/healthz")

@@ -59,7 +59,7 @@ test('login clears preview cache on an account change, not on token refresh for 
  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../services/api.js'),'utf8'),{
   getApp:app,module,exports:module.exports,console,Promise,
   require:name=>name.includes('offline-trips')?{setAccount:id=>values['travel:v2:account']=id}:{forAccount:id=>cleared.push(id)},
-  wx:{getStorageSync:k=>values[k],setStorageSync:(k,v)=>values[k]=v,base64ToArrayBuffer:s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,
+  wx:{getStorageSync:k=>values[k],setStorageSync:(k,v)=>values[k]=v,removeStorageSync:k=>{delete values[k]},base64ToArrayBuffer:s=>Uint8Array.from(Buffer.from(s,'base64')).buffer,
    cloud:{callContainer:o=>o.success({statusCode:200,data:{data:{access_token:token(),refresh_token:'next'}}})}},
  })
  await module.exports.login();await module.exports.login();assert.deepEqual(cleared,['b']);assert.equal(values['travel:v2:account'],'b')

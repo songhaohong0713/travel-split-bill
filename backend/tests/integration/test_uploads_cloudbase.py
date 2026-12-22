@@ -68,14 +68,15 @@ def test_receipt_job_uses_cloudbase_rpcs_and_persists_candidates(
     assert response.status_code == 202
     assert response.json()["data"]["status"] == "queued"
     assert response.json()["data"]["candidates"] == []
-    assert [name for name, _ in provider.calls[:3]] == [
+    assert [name for name, _ in provider.calls[:4]] == [
+        "GET /receipt_images",
         "tsb_create_receipt_image",
         "PATCH /receipt_images",
         "tsb_create_receipt_job",
     ]
-    assert provider.calls[1][1]["payload"] == {"status": "stored"}
-    processing_method, processing = provider.calls[3]
-    completed_method, completed = provider.calls[4]
+    assert provider.calls[2][1]["payload"] == {"status": "stored"}
+    processing_method, processing = provider.calls[4]
+    completed_method, completed = provider.calls[5]
     assert processing_method == completed_method == "PATCH /receipt_jobs"
     assert processing["payload"]["status"] == "processing"
     assert completed["payload"]["status"] == "needs_review"

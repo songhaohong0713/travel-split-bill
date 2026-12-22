@@ -161,3 +161,16 @@ test('the trip happening now becomes the green card and leaves the list',async()
  assert.deepEqual([p.data.featured.balanceLabel,p.data.featured.balanceText],['待对方付款','¥486.00'])
  assert.deepEqual([...p.data.trips.map(t=>t.id)],['k'])
 })
+
+test('tapping revoke twice opens one dialog and sends one request',async()=>{
+ for(const name of ['day-bill','payments']){
+  let revoked=0;const dialogs=[];
+  const p=loadPage(name,{revokePayerMark:async()=>{revoked++},revokePayment:async()=>{revoked++}},{showModal:o=>dialogs.push(o)});
+  p.reload=p.load=async()=>{};
+  const tap=()=>p.revokeMark({currentTarget:{dataset:{id:'mark',index:0,key:'k'}}});
+  p.rows=[{key:'k',tripId:'t',markId:'mark'}];
+  const taps=[tap(),tap()];assert.equal(dialogs.length,1,name);
+  dialogs[0].success({confirm:true});await Promise.all(taps);assert.equal(revoked,1,name);
+  const again=tap();assert.equal(dialogs.length,2,name);dialogs[1].success({confirm:false});await again;assert.equal(revoked,1,name);
+ }
+});

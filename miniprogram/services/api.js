@@ -79,24 +79,31 @@ function writeTokens(tokens) {
   wx.setStorageSync("refresh_token", tokens.refresh_token)
 }
 
+function tokenAccount(tokens) {
+  try {
+    const encoded=tokens.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
+    const bytes=new Uint8Array(wx.base64ToArrayBuffer(encoded+'='.repeat((4-encoded.length%4)%4)))
+    return String(JSON.parse(Array.from(bytes).map(n=>String.fromCharCode(n)).join('')).sub || '')
+  } catch (_) { return '' }
+}
+
 function storeTokens(tokens) {
+  const offline=require('./offline-trips')
+  if (typeof wx.base64ToArrayBuffer === 'function') {
+    const previousAccount=String(wx.getStorageSync('travel:v2:account') || ''),nextAccount=tokenAccount(tokens)
+    if (previousAccount !== nextAccount) {
+      // Drop the old login first. If storage then runs out, the next start signs
+      // in again instead of using one account's token with the other's data.
+      wx.removeStorageSync('access_token')
+      wx.removeStorageSync('refresh_token')
+      offline.setAccount(nextAccount)
+      require('./receipt-preview-cache').forAccount(nextAccount)
+    }
+  }
   try { writeTokens(tokens) }
   catch (_) {
-    try { require('./offline-trips').clearLedgerCaches() } catch (_) {}
+    try { offline.clearLedgerCaches() } catch (_) {}
     writeTokens(tokens)
-  }
-  if (typeof wx.base64ToArrayBuffer === 'function') {
-    const previousAccount = String(wx.getStorageSync('travel:v2:account') || '')
-    let accountId = ''
-    try {
-      const encoded=tokens.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
-      const bytes=new Uint8Array(wx.base64ToArrayBuffer(encoded+'='.repeat((4-encoded.length%4)%4)))
-      const claims=JSON.parse(Array.from(bytes).map(n=>String.fromCharCode(n)).join(''))
-      accountId = claims.sub
-    } catch (_) { accountId = '' }
-    require('./offline-trips').setAccount(accountId)
-    const nextAccount = String(wx.getStorageSync('travel:v2:account') || '')
-    if (previousAccount !== nextAccount) require('./receipt-preview-cache').forAccount(nextAccount)
   }
   return tokens
 }

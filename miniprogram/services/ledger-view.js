@@ -116,4 +116,6 @@ async function createTrip(){
     }catch(e){this.setData({error:e.message || '创建失败，请重试'})}
     finally{this.setData({creating:false})}
   }
-module.exports={featuredTrip,scopePayment,greeting,expenseTotals,addAmounts,createTrip,sortTrips,today,inProgress,symbol,dateTitle,tripCard,tripUrl,confirm,newExpense,originalTotals,dayPayment}
+// One dialog per page at a time: a second tap before it opens is ignored.
+async function confirmOnce(page,content,title){if(page.asking)return false;page.asking=true;try{return await confirm(content,title)}finally{page.asking=false}}
+module.exports={confirmOnce,featuredTrip,scopePayment,greeting,expenseTotals,addAmounts,createTrip,sortTrips,today,inProgress,symbol,dateTitle,tripCard,tripUrl,confirm,newExpense,originalTotals,dayPayment}
