@@ -5,15 +5,15 @@ const money=require('../../services/money')
 const ui=require('../../services/ledger-view')
 const {tripMemberChoices}=require('../../services/member-labels')
 const multiBill=require('../../services/multi-bill')
-// An unsaved expense gets a new time-based id on every build; comparing it would
-// throw away every server preview.
-function previewContent(payload){return JSON.stringify(payload,(key,value)=>key==='expense_id'?undefined:value)}
 function memberPeople(next){return multiBill.people((next.memberOptions||[]).map(m=>({id:m.id,nickname:m.nickname||m.label,is_current:String(m.id)===String(next.currentMemberId)||!!m.isCurrent,is_placeholder:!!m.placeholder})),next.currentMemberId)}
 function memberColor(who,id){return (who[String(id)]||{}).color||'#8F8C84'}
 function convertedMoney(next,amount,approx){const target=next.settlementCurrency||'CNY';return (next.currency!==target||next.actualPaymentAmount?money.formatCodeMoney:money.formatMoney)(target,amount,{approx:!!approx})}
 function memberFaces(next,rows){const who=memberPeople(next),chosen=new Set(form.sharers(next).map(m=>m.id)),byId=Object.fromEntries(rows.map(r=>[r.id,r])),empty=!String(next.amount||'').trim()
 return next.memberOptions.map(m=>{const current=m.id===next.currentMemberId||!!m.isCurrent,row=byId[m.id]||{},shared=chosen.has(m.id),custom=(next.customShares||{})[m.id]
 return {id:m.id,label:m.label,isCurrent:current,placeholder:!!m.placeholder,initial:Array.from(m.label||'?')[0],color:memberColor(who,m.id),payer:m.id===next.payer,shared,originalText:shared?(row.originalText||''):'不参与',convertedText:shared?(row.convertedText||''):'',shareValue:shared?(next.splitMode==='custom'?(custom||''):(empty?'':(row.amount&&row.amount!=='—'?row.amount:''))):'',custom:custom||''}})}
+// An unsaved expense gets a new time-based id on every build; comparing it would
+// throw away every server preview.
+function previewContent(payload){return JSON.stringify(payload,(key,value)=>key==='expense_id'?undefined:value)}
 function shareSummary(next,rows){if(!String(next.amount||'').trim())return ''
 const payer=next.memberOptions.find(m=>m.id===next.payer);if(!payer)return ''
 const sharers=form.sharers(next),count=sharers.length
