@@ -9,8 +9,20 @@ App({
     cloudEnvId: "travel-split-bill-d2de9oe339ea50",
     cloudService: "travel-split-api"
   },
-  onLaunch() {
+  onLaunch: function () {
+    // iOS 13 has no BigInt. Page files fail to load there, so this check
+    // must stay in app.js and must avoid syntax that iOS 13 cannot parse.
+    if (typeof BigInt === "undefined") {
+      if (wx.showModal) {
+        wx.showModal({
+          title: "需要升级系统",
+          content: "请将系统升级到 iOS 14 或以上后使用",
+          showCancel: false
+        })
+      }
+      return
+    }
     if (wx.cloud) wx.cloud.init({ env: this.globalData.cloudEnvId })
-    try { require('./services/offline-trips').adoptLegacyLedgers() } catch (_) {}
+    try { require("./services/offline-trips").adoptLegacyLedgers() } catch (error) {}
   }
 })

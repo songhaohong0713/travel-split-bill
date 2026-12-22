@@ -81,14 +81,14 @@ function scopePayment(payment,dates,members){
  const selected=(payment.allocations || []).filter(a=>dates.includes(a.date));
  if(selected.length===(payment.allocations || []).length)return {...payment,combined:false};
  const signed=money().units(money().sum(selected.map(a=>a.amount),payment.currency),payment.currency),ids=members.slice().sort();
- return {...payment,amount:money().fromUnits(signed<0n?-signed:signed,payment.currency),from_participant_id:signed>=0n?ids[1]:ids[0],to_participant_id:signed>=0n?ids[0]:ids[1],combined:true};
+ return {...payment,amount:money().fromUnits(signed<BigInt(0)?-signed:signed,payment.currency),from_participant_id:signed>=BigInt(0)?ids[1]:ids[0],to_participant_id:signed>=BigInt(0)?ids[0]:ids[1],combined:true};
 }
 function dayPayment(payment,date,members) {
   if(!date)return payment
   const allocation=(payment.allocations || []).find(a=>a.date===date)
   if(!allocation)return payment
   const signed=money().units(allocation.amount,payment.currency), ids=members.slice().sort()
-  return {...payment,amount:money().fromUnits(signed<0n?-signed:signed,payment.currency),from_participant_id:signed>=0?ids[1]:ids[0],to_participant_id:signed>=0?ids[0]:ids[1],combined:(payment.allocations || []).length>1}
+  return {...payment,amount:money().fromUnits(signed<BigInt(0)?-signed:signed,payment.currency),from_participant_id:signed>=0?ids[1]:ids[0],to_participant_id:signed>=0?ids[0]:ids[1],combined:(payment.allocations || []).length>1}
 }
 async function createTrip(){
     const api=require('./api')

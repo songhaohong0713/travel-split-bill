@@ -190,10 +190,10 @@ function splitRows(day, who, order) {
           id,
           name: p.name,
           placeholder: p.placeholder,
-          netText: (units > 0n ? '+' : '') + money.formatMoney(g.currency, net),
-          tone: units > 0n ? 'receivable' : units < 0n ? 'payable' : 'plain',
+          netText: (units > BigInt(0) ? '+' : '') + money.formatMoney(g.currency, net),
+          tone: units > BigInt(0) ? 'receivable' : units < BigInt(0) ? 'payable' : 'plain',
           detail: `实付 ${money.formatMoney(g.currency, (g.paid_by_participant[id] || {}).amount || '0')} · 应承担 ${money.formatMoney(g.currency, (g.responsibility_by_participant[id] || {}).amount || '0')}`,
-          carry: carry.map((c) => `含 ${shortDate(c.source_date)} 补差 ${money.units(c.signed_amount, c.currency) > 0n ? '+' : ''}${money.formatMoney(c.currency, c.signed_amount)}`).join('；'),
+          carry: carry.map((c) => `含 ${shortDate(c.source_date)} 补差 ${money.units(c.signed_amount, c.currency) > BigInt(0) ? '+' : ''}${money.formatMoney(c.currency, c.signed_amount)}`).join('；'),
         }
       }),
     }
