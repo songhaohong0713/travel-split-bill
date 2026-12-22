@@ -62,7 +62,7 @@ this.setData({loading:false,error:e.message||'账款暂时无法加载，请下�
  async revokeMark(e){
   const row=this.row(e)
   if(!row || !row.markId || this.data.busy)return
-  if(!await ui.confirm('撤销后对方会看到这笔回到待付款。','撤销付款标记？'))return
+  if(!await ui.confirmOnce(this,'撤销后对方会看到这笔回到待付款。','撤销付款标记？'))return
   this.setData({busy:true,error:''})
   try{await api.revokePayerMark(row.tripId,row.markId)}
   catch(err){this.setData({error:err.message||'撤销失败'})}

@@ -184,3 +184,23 @@ test('token refresh retries storage after a quota error', async () => {
   assert.equal(storage.access_token, token)
   assert.equal(storage.refresh_token, 'refresh-2')
 })
+
+test('a failed account switch never leaves the new login with the old account', async () => {
+  for (const failing of ['travel:v2:account', 'access_token', 'refresh_token']) {
+    const storage = { access_token: 'token-a', refresh_token: 'refresh-a', 'travel:v2:account': 'a' }
+    const token = 'header.' + Buffer.from(JSON.stringify({ sub: 'b' })).toString('base64url') + '.signature'
+    const api = loadApi({
+      storage,
+      failWrites: (key) => key === failing,
+      callContainer(options) {
+        options.success({ statusCode: 200, data: { data: { access_token: token, refresh_token: 'refresh-b' } } })
+      },
+    })
+    await assert.rejects(() => api.login())
+    if (storage.access_token) {
+      assert.equal(storage.access_token, token)
+      assert.equal(storage['travel:v2:account'], 'b')
+    }
+    assert.notEqual(storage.refresh_token, 'refresh-a')
+  }
+})

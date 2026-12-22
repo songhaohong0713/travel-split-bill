@@ -1,10 +1,11 @@
 """Receipt associations and durable object cleanup, independent of money calculations."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.db.models import (
     ExpenseRecord,
@@ -18,6 +19,10 @@ from app.providers.receipt_storage import ReceiptStorageError
 
 logger = logging.getLogger(__name__)
 
+# Far above a real day of travel. It bounds what one account can spend on
+# recognition and storage; counting stored rows holds across instances.
+RECEIPTS_PER_DAY = 100
+
 
 def storage_error():
     return HTTPException(
@@ -27,6 +32,36 @@ def storage_error():
             "message": "小票图片暂时无法保存或读取，请重试",
         },
     )
+
+
+async def require_receipt_quota(cloud, session, user_id: str) -> None:
+    since = datetime.now(UTC) - timedelta(days=1)
+    if cloud is not None:
+        rows = await cloud.request(
+            "GET",
+            "/receipt_images",
+            params={
+                "owner_id": f"eq.{user_id}",
+                "created_at": f"gte.{since.isoformat()}",
+                "select": "id",
+                "limit": str(RECEIPTS_PER_DAY),
+            },
+        )
+        used = len(rows) if isinstance(rows, list) else 0
+    else:
+        used = session.scalar(
+            select(func.count())
+            .select_from(ReceiptImage)
+            .where(ReceiptImage.owner_id == user_id, ReceiptImage.created_at >= since)
+        )
+    if used >= RECEIPTS_PER_DAY:
+        raise HTTPException(
+            429,
+            detail={
+                "code": "RECEIPT_LIMIT_REACHED",
+                "message": "今天上传的小票太多了，请明天再试，或手动填写",
+            },
+        )
 
 
 async def discard_failed_upload(storage, key, cloud):

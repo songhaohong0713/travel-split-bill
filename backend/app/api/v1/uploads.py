@@ -22,7 +22,12 @@ from pydantic import BaseModel, Field
 from app.api.dependencies import CurrentUser, DbSession
 from app.api.v1.auth import _hash
 from app.api.v1.trips import _not_found
-from app.core.receipt_files import discard_failed_upload, image_for_job, storage_error
+from app.core.receipt_files import (
+    discard_failed_upload,
+    image_for_job,
+    require_receipt_quota,
+    storage_error,
+)
 from app.db.models import ReceiptImage, ReceiptJob, User
 from app.providers.cloudbase_pg import (
     CloudBasePgClient,
@@ -196,6 +201,7 @@ async def _queue_receipt(
     extension = "png" if content_type == "image/png" else "jpg"
     key = f"{user_id}/{trip_id}/{image_id}.{extension}"
     cloudbase = _cloudbase(http_request)
+    await require_receipt_quota(cloudbase, session, user_id)
     uploaded = False
     if cloudbase is not None:
         try:
