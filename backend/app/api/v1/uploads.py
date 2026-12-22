@@ -1,5 +1,6 @@
 import logging
 import re
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Annotated, Any, Protocol, cast
 from uuid import uuid4
@@ -35,6 +36,10 @@ from app.providers.receipt_storage import ReceiptStorageError, StorageFileIdPref
 
 router = APIRouter(prefix="/v1", tags=["uploads"])
 logger = logging.getLogger(__name__)
+
+# Recognition runs in this process and takes about 90 seconds at most (two
+# 45-second attempts). A job still open after this long lost its instance.
+RECEIPT_JOB_DEADLINE = timedelta(minutes=5)
 
 
 class ReceiptRecognizer(Protocol):
@@ -680,6 +685,22 @@ async def _recognize(
     return "failed", 2, [], "OCR_TIMEOUT" if timed_out else "OCR_FAILED"
 
 
+def _job_outcome(
+    status: str, error_code: str | None, created_at: datetime | str
+) -> tuple[str, str | None]:
+    """Report an abandoned job as timed out. The stored row is left alone, so a
+    result that does arrive later is still returned."""
+    if status not in ("queued", "processing"):
+        return status, error_code
+    if isinstance(created_at, str):
+        created_at = datetime.fromisoformat(created_at)
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=UTC)
+    if datetime.now(UTC) - created_at < RECEIPT_JOB_DEADLINE:
+        return status, error_code
+    return "failed", "OCR_TIMEOUT"
+
+
 @router.get("/receipt-jobs/{job_id}")
 async def get_receipt_job(
     job_id: str, http_request: Request, session: DbSession, user_id: CurrentUser
@@ -705,7 +726,7 @@ async def get_receipt_job(
                 params={
                     "id": f"eq.{job_row['image_id']}",
                     "owner_id": f"eq.{user_id}",
-                    "select": "id",
+                    "select": "id,created_at",
                     "limit": "1",
                 },
             )
@@ -713,13 +734,18 @@ async def get_receipt_job(
             raise _cloudbase_error(exc) from exc
         if not isinstance(images, list) or not images:
             raise _not_found()
+        outcome, error_code = _job_outcome(
+            str(job_row["status"]),
+            job_row.get("error_code"),
+            cast(dict[str, Any], images[0])["created_at"],
+        )
         return {
             "data": {
                 "id": str(job_row["id"]),
-                "status": str(job_row["status"]),
+                "status": outcome,
                 "attempts": int(job_row["attempts"]),
                 "candidates": job_row.get("candidates_json") or [],
-                "error_code": job_row.get("error_code"),
+                "error_code": error_code,
             }
         }
     job = session.get(ReceiptJob, job_id)
@@ -728,12 +754,13 @@ async def get_receipt_job(
     image = session.get(ReceiptImage, job.image_id)
     if image is None or image.owner_id != user_id:
         raise _not_found()
+    outcome, error_code = _job_outcome(job.status, job.error_code, image.created_at)
     return {
         "data": {
             "id": job.id,
-            "status": job.status,
+            "status": outcome,
             "attempts": job.attempts,
             "candidates": job.candidates_json or [],
-            "error_code": job.error_code,
+            "error_code": error_code,
         }
     }
