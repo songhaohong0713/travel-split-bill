@@ -1,5 +1,6 @@
 // Decimal strings at the boundary; BigInt is used internally, never stored in page data.
-const SCALES = {CNY:2, JPY:0, KRW:0, USD:2, EUR:2}
+const SCALES = {CNY:2, JPY:0, KRW:0, USD:2, EUR:2, HKD:2, MOP:2}
+const CURRENCY_LABELS = {CNY:'人民币 CNY', HKD:'港币 HKD', MOP:'澳门币 MOP', JPY:'日元 JPY', USD:'美元 USD', KRW:'韩元 KRW', EUR:'欧元 EUR'}
 const ZERO = BigInt(0), ONE = BigInt(1), TEN = BigInt(10)
 function scale(currency) {
   if (!(currency in SCALES)) throw Error('不支持的币种')
@@ -149,4 +150,4 @@ function expenseView(record,settleCurrency='CNY',labels={}) {
   const settlementAmount=missing?'':converted[settlementCurrency] || '0'
   return {id:record.id,title:payload.title || '消费',currency,originalAmount,settlementCurrency,settlementAmount,originalText:Object.entries(originals).map(([c,v])=>formatMoney(c,v)).join(' + '),settlementText:!missing && Object.keys(originals).length===1 && Object.keys(converted).length===1 && originals[currency]===converted[currency]?'':missing?'汇率待补充':Object.entries(converted).map(([c,v])=>formatMoney(c,v,{approx:c!==currency})).join(' + '),originalTotals:originals,settlementTotals:converted,incomplete:missing,payer:labels[bills[0] && bills[0].payer_id] || '同行人',itemCount:bills.reduce((n,b)=>n+(b.items || []).length,0),record}
 }
-module.exports={formatRate,scale,units,fromUnits,normalize,sum,convert,formatMoney,formatCodeMoney,split,convertShares,expenseView,rateFor}
+module.exports={CURRENCY_LABELS,formatRate,scale,units,fromUnits,normalize,sum,convert,formatMoney,formatCodeMoney,split,convertShares,expenseView,rateFor}

@@ -99,6 +99,12 @@ across one trip and deletes the placeholder's user row. Take a backup before
 the first claim in production. An archive exported before this migration is
 refused by a migrated database (`SCHEMA_MISMATCH`).
 
+For HKD and MOP trips, apply `20261222020000_hkd_mop_currencies.sql`, then
+deploy the matching backend, then upload the mini program. Without the
+migration such a trip can record expenses, but settling it fails on the
+currency check of `payment_records`. Once an HKD or MOP trip exists, do not
+roll the backend back: the previous one cannot read its currency.
+
 For receipt fileID preview, apply `20261219010000_receipt_share.sql` before
 deploying the matching backend. It creates bucket `receipt-share`, the inbox
 and view policies, and `receipt_view_copies`, and it extends
