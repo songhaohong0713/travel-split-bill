@@ -11,5 +11,6 @@ App({
   },
   onLaunch() {
     if (wx.cloud) wx.cloud.init({ env: this.globalData.cloudEnvId })
+    try { require('./services/offline-trips').adoptLegacyLedgers() } catch (_) {}
   }
 })
