@@ -513,7 +513,7 @@ def test_claim_in_a_two_member_trip_keeps_the_settled_day_and_its_amounts(
         trip = c.post(
             "/v1/trips",
             headers=auth("m"),
-            json={"name": "独行", "default_currency": "CNY"},
+            json={"name": "独行", "default_currency": "CNY", "timezone_offset_minutes": 0},
         ).json()["data"]["id"]
         base = f"/v1/trips/{trip}"
         p = c.post(
@@ -710,7 +710,7 @@ def test_history_confirmed_for_a_placeholder_payer_says_who_stood_in(tmp_path):
         trip = c.post(
             "/v1/trips",
             headers=auth("m"),
-            json={"name": "独行", "default_currency": "CNY"},
+            json={"name": "独行", "default_currency": "CNY", "timezone_offset_minutes": 0},
         ).json()["data"]["id"]
         base = f"/v1/trips/{trip}"
         p = c.post(

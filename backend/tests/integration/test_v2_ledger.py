@@ -14,7 +14,7 @@ def test_jpy_trip_keeps_jpy_after_create_save_read_and_settlement_preview(ledger
     trip = c.post(
         "/v1/trips",
         headers=auth(),
-        json={"name": "日元结算回归", "default_currency": "JPY"},
+        json={"name": "日元结算回归", "default_currency": "JPY", "timezone_offset_minutes": 0},
     ).json()["data"]
     base = "/v1/trips/" + trip["id"]
     token = c.post(base + "/invites", headers=auth()).json()["data"]["token"]
@@ -183,7 +183,7 @@ def test_offline_trip_uuid_replay_is_owner_and_payload_scoped(ledger):
     from uuid import uuid4
 
     c, _ = ledger
-    body = {"name": "离线旅行", "default_currency": "CNY", "client_id": str(uuid4())}
+    body = {"name": "离线旅行", "default_currency": "CNY", "client_id": str(uuid4()), "timezone_offset_minutes": 0}
     first = c.post("/v1/trips", headers=auth(), json=body)
     assert first.status_code == 201
     assert first.json()["data"]["id"] == body["client_id"]

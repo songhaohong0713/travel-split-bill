@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import delete, func, select, update
 
 from app.api.dependencies import CurrentUser, DbSession
-from app.core.business_time import client_timezone_offset
 from app.core.cadence import CADENCE_DAILY, CADENCE_TRIP
 from app.core.expense_validation import validate_expense_payload
 from app.core.money import currency_scale
@@ -171,6 +170,39 @@ def _not_found() -> HTTPException:
     )
 
 
+def _create_timezone_offset(body: CreateTripRequest, request: Request) -> int:
+    if body.timezone_offset_minutes is not None:
+        return body.timezone_offset_minutes
+    raw = request.headers.get("X-Client-Timezone-Offset")
+    if raw is None or raw == "":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "TIMEZONE_REQUIRED",
+                "message": "请提供旅行时区",
+            },
+        )
+    try:
+        offset = int(raw)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "TIMEZONE_REQUIRED",
+                "message": "请提供旅行时区",
+            },
+        ) from exc
+    if not -840 <= offset <= 720:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={
+                "code": "TIMEZONE_REQUIRED",
+                "message": "请提供旅行时区",
+            },
+        )
+    return offset
+
+
 def _cloudbase_error(exc: Exception) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -294,6 +326,7 @@ async def create_trip(
     # A trip settled as a whole needs the date that settlement waits for.
     if body.settlement_cadence == CADENCE_TRIP and body.end_date is None:
         raise _end_date_required()
+    timezone_offset = _create_timezone_offset(body, http_request)
     cloudbase = _cloudbase(http_request)
     if cloudbase is not None:
         trip_id = str(body.client_id or uuid4())
@@ -305,9 +338,7 @@ async def create_trip(
                     "p_owner_id": user_id,
                     "p_name": body.name,
                     "p_default_currency": body.default_currency,
-                    "p_timezone_offset": body.timezone_offset_minutes
-                    if body.timezone_offset_minutes is not None
-                    else client_timezone_offset.get(),
+                    "p_timezone_offset": timezone_offset,
                     "p_settlement_cadence": body.settlement_cadence,
                     "p_start_date": body.start_date.isoformat()
                     if body.start_date
@@ -370,9 +401,7 @@ async def create_trip(
         owner_id=user_id,
         name=body.name,
         default_currency=body.default_currency,
-        timezone_offset_minutes=body.timezone_offset_minutes
-        if body.timezone_offset_minutes is not None
-        else client_timezone_offset.get(),
+        timezone_offset_minutes=timezone_offset,
         settlement_cadence=body.settlement_cadence,
         start_date=body.start_date,
         end_date=body.end_date,

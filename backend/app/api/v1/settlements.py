@@ -185,6 +185,44 @@ def _grouped_payload(
     return result
 
 
+async def _trip_today(trip_id: str, request: Request, session, user_id: str) -> str:
+    cloud = _cloudbase(request)
+    if cloud is not None:
+        try:
+            members = await cloud.request(
+                "GET",
+                "/trip_members",
+                params={
+                    "trip_id": f"eq.{trip_id}",
+                    "user_id": f"eq.{user_id}",
+                    "select": "id",
+                    "limit": "1",
+                },
+            )
+            rows = await cloud.request(
+                "GET",
+                "/trips",
+                params={
+                    "id": f"eq.{trip_id}",
+                    "select": "timezone_offset_minutes",
+                    "limit": "1",
+                },
+            )
+        except (CloudBasePgConfigurationError, CloudBasePgUnavailable) as exc:
+            raise _cloudbase_error(exc) from exc
+        if not isinstance(members, list) or not members or not isinstance(rows, list) or not rows:
+            raise _not_found()
+        return _calendar_today(rows[0].get("timezone_offset_minutes"))
+    trip = require_trip_member(session, trip_id, user_id)
+    return _calendar_today(trip.timezone_offset_minutes)
+
+
+def _calendar_today(offset) -> str:
+    from app.core.ledger import trip_today
+
+    return trip_today({"timezone_offset_minutes": offset})
+
+
 def _cloudbase(request: Request) -> CloudBasePgClient | None:
     return getattr(request.app.state, "cloudbase_pg", None)
 
@@ -201,15 +239,21 @@ def _cloudbase_error(exc: Exception) -> HTTPException:
 
 @router.get("/exchange-rates")
 async def exchange_rate(
-    _: CurrentUser,
+    request: Request,
+    user_id: CurrentUser,
+    session: DbSession,
     requested_date: Annotated[date, Query(alias="date")],
     from_currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")],
     to_currency: Annotated[str, Query(pattern=r"^[A-Z]{3}$")],
+    trip_id: Annotated[str | None, Query()] = None,
 ) -> dict[str, object]:
+    today = None
+    if trip_id:
+        today = await _trip_today(trip_id, request, session, user_id)
     try:
         async with httpx.AsyncClient() as client:
             quote = await FrankfurterRates(client).quote(
-                requested_date, from_currency, to_currency
+                requested_date, from_currency, to_currency, today=today
             )
     except RateUnavailable as exc:
         raise HTTPException(

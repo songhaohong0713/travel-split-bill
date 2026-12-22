@@ -10,7 +10,7 @@ def test_member_nickname_is_user_controlled_and_inviter_can_enter(ledger):
     assert next(m for m in members if m["id"] == "a")["nickname"] == "小周"
     # Use another empty trip so creating an invitation is allowed.
     trip = c.post(
-        "/v1/trips", headers=auth(), json={"name": "新旅行", "default_currency": "CNY"}
+        "/v1/trips", headers=auth(), json={"name": "新旅行", "default_currency": "CNY", "timezone_offset_minutes": 0}
     ).json()["data"]["id"]
     token = c.post(f"/v1/trips/{trip}/invites", headers=auth()).json()["data"]["token"]
     own = c.get("/v1/trip-invites/" + token, headers=auth()).json()["data"]
@@ -52,7 +52,7 @@ def test_trip_nickname_is_self_only_and_does_not_change_other_trips(ledger):
     other = c.post(
         "/v1/trips",
         headers=auth("b"),
-        json={"name": "另一旅行", "default_currency": "CNY"},
+        json={"name": "另一旅行", "default_currency": "CNY", "timezone_offset_minutes": 0},
     ).json()["data"]["id"]
     assert (
         c.get("/v1/trips/" + other + "/members", headers=auth("b")).json()["data"][0][

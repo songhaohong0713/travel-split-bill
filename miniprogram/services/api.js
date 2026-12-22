@@ -140,7 +140,7 @@ async function createTrip(name, defaultCurrency, clientId, extra = {}) {
     throw error
   }
 }
-function getExchangeRate(date, fromCurrency, toCurrency) { return request(`/v1/exchange-rates?date=${encodeURIComponent(date)}&from_currency=${encodeURIComponent(fromCurrency)}&to_currency=${encodeURIComponent(toCurrency)}`) }
+function getExchangeRate(date, fromCurrency, toCurrency, tripId) { return request(`/v1/exchange-rates?date=${encodeURIComponent(date)}&from_currency=${encodeURIComponent(fromCurrency)}&to_currency=${encodeURIComponent(toCurrency)}${tripId ? `&trip_id=${encodeURIComponent(tripId)}` : ""}`) }
 async function listTrips() {
   const offline=require('./offline-trips')
   await offline.syncPending(module.exports)

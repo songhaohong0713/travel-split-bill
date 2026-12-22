@@ -19,7 +19,7 @@ def client(tmp_path) -> Generator[TestClient, None, None]:
 
 def test_owner_can_preview_actual_payment_settlement(client: TestClient) -> None:
     headers = {"Authorization": f"Bearer {create_access_token('owner')}"}
-    trip = client.post('/v1/trips', headers=headers, json={'name': '东京', 'default_currency': 'CNY'}).json()['data']
+    trip = client.post('/v1/trips', headers=headers, json={'name': '东京', 'default_currency': 'CNY', 'timezone_offset_minutes': 0}).json()['data']
     payload = {
         'participants': ['owner', 'friend'],
         'settlement_currency': 'CNY',
@@ -41,7 +41,7 @@ def test_owner_can_preview_actual_payment_settlement(client: TestClient) -> None
 
 def test_preview_returns_separate_currency_groups(client: TestClient) -> None:
     headers = {"Authorization": f"Bearer {create_access_token('owner')}"}
-    trip = client.post('/v1/trips', headers=headers, json={'name': '东京', 'default_currency': 'CNY'}).json()['data']
+    trip = client.post('/v1/trips', headers=headers, json={'name': '东京', 'default_currency': 'CNY', 'timezone_offset_minutes': 0}).json()['data']
     payload = {
         'participants': ['owner', 'friend'],
         'settlement_currency': 'CNY',
@@ -70,7 +70,7 @@ def test_preview_returns_separate_currency_groups(client: TestClient) -> None:
 
 
 def test_historical_rate_quote_returns_saved_metadata(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def quote(_, day: date, source: str, target: str) -> dict[str, str]:
+    async def quote(_, day: date, source: str, target: str, **__) -> dict[str, str]:
         assert (day, source, target) == (date(2026, 9, 28), 'JPY', 'CNY')
         return {'rate': '0.04762', 'requested_date': '2026-09-28', 'effective_date': '2026-09-26', 'from_currency': 'JPY', 'to_currency': 'CNY', 'provider': 'frankfurter'}
 
