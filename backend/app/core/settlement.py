@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_FLOOR, Decimal
 
 from app.core.allocation import Allocation, allocate_decimal
 from app.core.money import (
@@ -202,7 +202,10 @@ def _calculate_expense(
         _require_currency(item.amount, source_currency)
         _validate_allocation(item.allocation, participants)
         base_total += item.amount.decimal
-        if expense.calculation_version == "v2" and item.allocation_amounts is not None:
+        if (
+            expense.calculation_version in ("v2", "v3")
+            and item.allocation_amounts is not None
+        ):
             exact = {
                 pid: decimal_from_string(value)
                 for pid, value in item.allocation_amounts.items()
@@ -260,7 +263,7 @@ def _calculate_expense(
                 raise ValueError("received adjustments must be negative refunds")
             cash_adjustments.append(adjustment)
 
-    if expense.calculation_version not in ("legacy", "v2"):
+    if expense.calculation_version not in ("legacy", "v2", "v3"):
         raise ValueError("unknown calculation version")
     if expense.calculation_version == "v2":
         # Quantize each source component before conversion; the payer absorbs tails.
@@ -296,10 +299,28 @@ def _calculate_expense(
             )
         )
 
-    expense_responsibility = {
+    raw_paid = {participant_id: Decimal(0) for participant_id in participants}
+    raw_paid[expense.payer_id] += base_paid
+    for adjustment in cash_adjustments:
+        assert adjustment.received_by is not None
+        raw_paid[adjustment.received_by] += adjustment.amount.decimal * rate
+    expense_paid = {
         participant_id: quantize_decimal(amount, settlement_currency)
-        for participant_id, amount in raw_responsibility.items()
+        for participant_id, amount in raw_paid.items()
     }
+
+    if expense.calculation_version == "v3":
+        expense_responsibility = _round_to_total(
+            raw_responsibility,
+            total=sum(expense_paid.values(), start=Decimal(0)),
+            sharing={pid for pid, amount, _ in components if amount != 0},
+            currency=settlement_currency,
+        )
+    else:
+        expense_responsibility = {
+            participant_id: quantize_decimal(amount, settlement_currency)
+            for participant_id, amount in raw_responsibility.items()
+        }
     for participant_id in participants:
         quantization_difference = (
             expense_responsibility[participant_id] - raw_responsibility[participant_id]
@@ -317,15 +338,9 @@ def _calculate_expense(
                 )
             )
 
-    raw_paid = {participant_id: Decimal(0) for participant_id in participants}
-    raw_paid[expense.payer_id] += base_paid
-    for adjustment in cash_adjustments:
-        assert adjustment.received_by is not None
-        raw_paid[adjustment.received_by] += adjustment.amount.decimal * rate
-    expense_paid = {
-        participant_id: quantize_decimal(amount, settlement_currency)
-        for participant_id, amount in raw_paid.items()
-    }
+    if expense.calculation_version == "v3":
+        # Shares already total what was paid, so nobody absorbs a difference.
+        return expense_responsibility, expense_paid, audit_lines
 
     rounding_owner = (
         expense.payer_id
@@ -348,6 +363,32 @@ def _calculate_expense(
         )
     )
     return expense_responsibility, expense_paid, audit_lines
+
+
+def _round_to_total(
+    raw: dict[str, Decimal], *, total: Decimal, sharing: set[str], currency: str
+) -> dict[str, Decimal]:
+    """Round shares down, then hand the missing minor units out one each.
+
+    The largest dropped fraction goes first and participant id breaks ties, so
+    the result never depends on input order. Refunds are rounded on their own
+    and can leave the shares above the total; units then come back from the
+    smallest fraction first. People without a share stay at zero.
+    """
+    unit = Decimal(1).scaleb(-currency_scale(currency))
+    rounded = {pid: Decimal(0) for pid in raw}
+    for pid in sharing:
+        rounded[pid] = raw[pid].quantize(unit, rounding=ROUND_FLOOR)
+    missing = int((total - sum(rounded.values(), start=Decimal(0))) / unit)
+    if missing == 0:
+        return rounded
+    if not sharing:
+        raise ValueError("a paid expense needs at least one share")
+    sign = 1 if missing > 0 else -1
+    order = sorted(sharing, key=lambda pid: (sign * (rounded[pid] - raw[pid]), pid))
+    for index in range(abs(missing)):
+        rounded[order[index % len(order)]] += sign * unit
+    return rounded
 
 
 def _resolve_rate(

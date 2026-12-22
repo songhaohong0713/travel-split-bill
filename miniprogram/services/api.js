@@ -170,12 +170,20 @@ function uuid4() {
     return (token === "x" ? value : (value & 0x3) | 0x8).toString(16)
   })
 }
+// Servers from before v3 only name the single version they calculate.
+function supportedVersions(capabilities) { return (capabilities && capabilities.supported_calculation_versions) || [capabilities && capabilities.calculation_version] }
+// v2 whenever v3 is not confirmed: every server that can save an expense knows it.
+async function calculationVersion() {
+  try { return supportedVersions(await request('/v1/capabilities')).includes('v3')?'v3':'v2' }
+  catch(_) { return 'v2' }
+}
 async function requireCalculationVersion(payload) {
-  if(!(payload.expenses || []).some(b=>b.calculation_version==='v2'))return
+  const versions=(payload.expenses || []).map(b=>b.calculation_version).filter(v=>v&&v!=='legacy')
+  if(!versions.length)return
   let capabilities
   try { capabilities=await request('/v1/capabilities') }
   catch(e) { if(e.statusCode===404 || e.statusCode===405)throw {message:'记账服务需要更新，请保留当前内容，更新后再保存'};throw e }
-  if(capabilities.calculation_version!=='v2')throw {message:'记账服务需要更新，请保留当前内容，更新后再保存'}
+  if(!versions.every(v=>supportedVersions(capabilities).includes(v)))throw {message:'记账服务需要更新，请保留当前内容，更新后再保存'}
 }
 async function createExpense(tripId, occurredAt, payload, idempotencyKey) {
   if(require('./offline-trips').isLocalTrip(tripId))return Promise.reject({message:'旅行尚未同步，请恢复网络后再保存消费'})
@@ -253,7 +261,7 @@ function updateTripDates(tripId, data) {
 function markPaid(tripId,data,idempotencyKey) { return request(`/v1/trips/${tripId}/payments/mark-paid`,{method:'POST',data,header:{ "Idempotency-Key": idempotencyKey || uuid4() }}) }
 function revokePayerMark(tripId,id) { return request(`/v1/trips/${tripId}/payer-marks/${id}/revoke`,{method:'POST'}) }
 module.exports = { markPaid, revokePayerMark, getLedger, previewPayment, markPayment, revokePayment, ledgerSummary, updateTripDates }
-Object.assign(module.exports, { request, login, ensureAuthenticated, createTrip, getExchangeRate, listTrips, listTripMembers, createTripInvite, getTripInvite, acceptTripInvite, createExpense, listExpenses, updateExpense, deleteExpense, deleteTrip, previewSettlement, publishSettlement, createShareLink, uploadReceipt, getReceiptJob, getExpenseReceipt, downloadExpenseReceipt })
+Object.assign(module.exports, { calculationVersion, request, login, ensureAuthenticated, createTrip, getExchangeRate, listTrips, listTripMembers, createTripInvite, getTripInvite, acceptTripInvite, createExpense, listExpenses, updateExpense, deleteExpense, deleteTrip, previewSettlement, publishSettlement, createShareLink, uploadReceipt, getReceiptJob, getExpenseReceipt, downloadExpenseReceipt })
 
 function updateProfile(nickname){return request('/v1/me',{method:'PATCH',data:{nickname}})}
 function updateTripName(tripId,name){

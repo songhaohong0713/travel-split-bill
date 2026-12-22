@@ -311,7 +311,9 @@ async def capabilities(user_id: CurrentUser):
         "data": {
             "client_trip_id": True,
             "settlement_flow": "recipient_confirmation",
+            # Released mini programs save only while this is exactly "v2".
             "calculation_version": "v2",
+            "supported_calculation_versions": ["v2", "v3"],
         }
     }
 
