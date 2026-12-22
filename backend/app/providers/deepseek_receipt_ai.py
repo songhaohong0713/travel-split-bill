@@ -46,14 +46,15 @@ class DeepSeekReceiptAi:
                         {
                             "type": "text",
                             "text": (
-                                "Read this Japanese or English receipt. Translate item names into Chinese. "
+                                "Read this Japanese, Chinese or English receipt. Translate item names into Chinese. "
                                 "Return only JSON in this exact shape: "
                                 '{"merchant":"","occurred_at":"YYYY-MM-DD","items":[{"source_text":"","translated_text":"","amount":"","currency":""}]}. '
                                 'Use empty merchant/date when not readable; never invent a date or year. '
                                 "Include only purchased item lines. amount must be the positive line total used for "
                                 "settlement; when quantity and unit price are present, calculate their line total. "
                                 "Exclude receipt totals, tax, service fees, discounts, refunds, and payment rows. "
-                                "currency must be ISO 4217."
+                                "currency must be ISO 4217. A plain $ on a Hong Kong receipt means HKD "
+                                "and on a Macau receipt means MOP, not USD."
                             ),
                         },
                         {

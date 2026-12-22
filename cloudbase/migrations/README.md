@@ -117,3 +117,9 @@ backend does not call those functions. The matching backend still accepts
 requests without `Idempotency-Key`; retries from the new mini program send the
 same key and receive the original result. Deploy the backend before uploading
 that mini program.
+
+For HKD and MOP trips, apply `20261222020000_hkd_mop_currencies.sql`, then
+deploy the matching backend, then upload the mini program. Without the
+migration such a trip can record expenses, but settling it fails on the
+currency check of `payment_records`. Once an HKD or MOP trip exists, do not
+roll the backend back: the previous one cannot read its currency.

@@ -12,6 +12,8 @@ CURRENCY_SCALES: dict[str, int] = {
     "CNY": 2,
     "USD": 2,
     "EUR": 2,
+    "HKD": 2,
+    "MOP": 2,
 }
 
 _CURRENCY_PATTERN = re.compile(r"^[A-Z]{3}$")
