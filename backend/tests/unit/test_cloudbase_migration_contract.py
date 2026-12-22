@@ -228,3 +228,10 @@ def test_placeholder_migration_keeps_the_projection_guard_and_the_accept_functio
     )
     readme = Path("cloudbase/migrations/README.md").read_text(encoding="utf-8")
     assert "20261123010000_placeholder_members.sql" in readme
+    sql = Path("cloudbase/migrations/20261221010000_settlement_idempotency.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "CREATE FUNCTION public.tsb_get_idempotency(" in sql
+    assert "CREATE FUNCTION public.tsb_put_idempotency(" in sql
+    assert "GRANT EXECUTE ON FUNCTION public.tsb_get_idempotency(" in sql
+    assert "20261221010000_settlement_idempotency.sql" in readme

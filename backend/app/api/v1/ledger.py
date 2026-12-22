@@ -4,11 +4,17 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 
 from app.api.dependencies import CurrentUser, DbSession
+from app.api.idempotency import (
+    fingerprint,
+    load_replay,
+    parse_idempotency_key,
+    remember,
+)
 from app.api.v1.trips import (
     _cloudbase,
     _cloudbase_error,
@@ -519,7 +525,21 @@ async def mark_payment(
     request: Request,
     session: DbSession,
     user_id: CurrentUser,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    key = parse_idempotency_key(idempotency_key)
+    expected = fingerprint(
+        {"op": "mark_payment", "trip_id": trip_id, "body": body.model_dump(mode="json")}
+    )
+    replayed = await load_replay(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        session=session,
+        cloud=_cloudbase(request),
+    )
+    if replayed is not None:
+        return replayed
     old = await snapshot(trip_id, request, session, user_id)
     p, group, mark = requested_transfer(old, body)
     if group is None:
@@ -555,7 +575,17 @@ async def mark_payment(
         old, p, group, body, user_id, state, mark=mark, placeholder=placeholder
     )
     await persist(trip_id, request, session, user_id, old, state)
-    return {"data": payment}
+    response = {"data": payment}
+    await remember(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        status_code=201,
+        response=response,
+        session=session,
+        cloud=_cloudbase(request),
+    )
+    return response
 
 
 @router.post("/{trip_id}/payments/{payment_id}/revoke")
@@ -565,7 +595,21 @@ async def revoke_payment(
     request: Request,
     session: DbSession,
     user_id: CurrentUser,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    key = parse_idempotency_key(idempotency_key)
+    expected = fingerprint(
+        {"op": "revoke_payment", "trip_id": trip_id, "payment_id": payment_id}
+    )
+    replayed = await load_replay(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        session=session,
+        cloud=_cloudbase(request),
+    )
+    if replayed is not None:
+        return replayed
     old = await snapshot(trip_id, request, session, user_id)
     state = deepcopy(old["state"])
     payment = next((p for p in state["payments"] if p["id"] == payment_id), None)
@@ -589,7 +633,17 @@ async def revoke_payment(
             )
         payment.update(revoked_at=datetime.now(UTC).isoformat(), revoked_by=user_id)
         await persist(trip_id, request, session, user_id, old, state)
-    return {"data": payment}
+    response = {"data": payment}
+    await remember(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        status_code=200,
+        response=response,
+        session=session,
+        cloud=_cloudbase(request),
+    )
+    return response
 
 
 @router.post("/{trip_id}/payments/mark-paid", status_code=201)
@@ -599,7 +653,21 @@ async def mark_paid(
     request: Request,
     session: DbSession,
     user_id: CurrentUser,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
+    key = parse_idempotency_key(idempotency_key)
+    expected = fingerprint(
+        {"op": "mark_paid", "trip_id": trip_id, "body": body.model_dump(mode="json")}
+    )
+    replayed = await load_replay(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        session=session,
+        cloud=_cloudbase(request),
+    )
+    if replayed is not None:
+        return replayed
     old = await snapshot(trip_id, request, session, user_id)
     p, group, _ = requested_transfer(old, body)
     if group is None or group.get("offset_only"):
@@ -618,7 +686,17 @@ async def mark_paid(
         # Nobody could confirm receipt, so the payer's word settles it.
         payment = settle(old, p, group, body, user_id, state, placeholder=placeholder)
         await persist(trip_id, request, session, user_id, old, state)
-        return {"data": payment}
+        response = {"data": payment}
+        await remember(
+            key=key,
+            user_id=user_id,
+            expected=expected,
+            status_code=201,
+            response=response,
+            session=session,
+            cloud=_cloudbase(request),
+        )
+        return response
     mark = {
         **group,
         "id": str(uuid4()),
@@ -634,7 +712,17 @@ async def mark_paid(
         mark["plan_id"] = group["plan_id"]
     state["payer_marks"].append(mark)
     await persist(trip_id, request, session, user_id, old, state)
-    return {"data": mark}
+    response = {"data": mark}
+    await remember(
+        key=key,
+        user_id=user_id,
+        expected=expected,
+        status_code=201,
+        response=response,
+        session=session,
+        cloud=_cloudbase(request),
+    )
+    return response
 
 
 @router.post("/{trip_id}/payer-marks/{mark_id}/revoke")

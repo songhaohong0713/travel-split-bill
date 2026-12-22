@@ -40,7 +40,15 @@ this.setData({loading:false,error:e.message||'账款暂时无法加载，请下�
    try{confirmed=await settle.ask(row.view,kind)}
    catch(err){actionError=(err&&err.message)||'确认框无法打开，请重试';return}
    if(!confirmed)return
-   await settle.perform({api,tripId:row.tripId,view:row.view,kind})
+   this.pendingActions=this.pendingActions||{}
+   try{
+    await settle.perform({api,tripId:row.tripId,view:row.view,kind,attempt:this.pendingActions[row.key]})
+    delete this.pendingActions[row.key]
+   }catch(err){
+    if(err && err.code==='NETWORK_ERROR' && err.attempt) this.pendingActions[row.key]=err.attempt
+    else delete this.pendingActions[row.key]
+    throw err
+   }
    wx.showToast&&wx.showToast({title:kind==='paid'&&!row.view.to.placeholder?'已标记付款':'已结清',icon:'success'})
    await this.load()
   }catch(err){

@@ -34,14 +34,19 @@ Page({
     if (publishing) return
     if (!tripId || !previewPayload) return wx.showToast({ title: "缺少结算数据，请返回重新预览", icon: "none" })
     this.setData({ publishing: true })
-    publishSettlement(tripId, previewPayload)
+    this.publishKey = this.publishKey || "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const n = Math.floor(Math.random() * 16); return (c === "x" ? n : (n & 0x3) | 0x8).toString(16) })
+    publishSettlement(tripId, previewPayload, this.publishKey)
       .then((published) => {
+        this.publishKey = null
         return listTripMembers(tripId).catch(() => []).then((members) => {
           this.setData({ published: true, transfers: published.result.transfers || this.data.transfers, currencyGroups: displayGroups(published.result, memberLabelMap(members)) })
           wx.showToast({ title: "结算版本已发布", icon: "success" })
         })
       })
-      .catch((e) => wx.showToast({ title: e.message || "发布失败", icon: "none" }))
+      .catch((e) => {
+        if (!e || e.code !== "NETWORK_ERROR") this.publishKey = null
+        wx.showToast({ title: e.message || "发布失败", icon: "none" })
+      })
       .finally(() => this.setData({ publishing: false }))
   }
 })
