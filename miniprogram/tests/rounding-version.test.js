@@ -95,11 +95,19 @@ test('preview and save use the version read when the page opens',async()=>{
 
 test('a same-currency split shows the cents the server will save',async()=>{
  const amounts={a:{currency:'CNY',amount:'5.00'},b:{currency:'CNY',amount:'5.01'}}
- const p=pageHarness({previewSettlement:async()=>({groups:[{currency:'CNY',responsibility_by_participant:amounts}]})})
+ const p=pageHarness({previewSettlement:()=>new Promise(r=>setTimeout(()=>r({groups:[{currency:'CNY',responsibility_by_participant:amounts}]}),5))})
  p.data={...p.data,...base,loading:false,occurredAt:'2026-12-22',currentMemberId:'a'}
  p.sync({currency:'CNY',amount:'10.01',referenceRate:'1'})
  assert.deepEqual(p.data.responsibilityRows.map(r=>r.amount),['5.01','5.00'])
  await p.refreshAuthoritativePreview();p.onUnload()
  assert.deepEqual(p.data.responsibilityRows.map(r=>[r.amount,r.originalText,r.convertedText]),[['5.00','¥5.00',''],['5.01','¥5.01','']])
  assert.match(p.data.shareNote,/5\.01/)
+})
+
+test('a server preview is dropped when the form changed while it was on its way',async()=>{
+ const p=pageHarness({previewSettlement:()=>new Promise(r=>setTimeout(()=>r({groups:[{currency:'CNY',responsibility_by_participant:{a:{amount:'1.11'},b:{amount:'2.22'}}}]}),5))})
+ p.data={...p.data,...base,loading:false,occurredAt:'2026-12-22',currentMemberId:'a'}
+ p.sync({currency:'CNY',amount:'10.00',referenceRate:'1'})
+ const pending=p.refreshAuthoritativePreview();p.sync({amount:'20.00'});await pending;p.onUnload()
+ assert.deepEqual(p.data.responsibilityRows.map(r=>r.amount),['10.00','10.00'])
 })

@@ -5,6 +5,9 @@ const money=require('../../services/money')
 const ui=require('../../services/ledger-view')
 const {tripMemberChoices}=require('../../services/member-labels')
 const multiBill=require('../../services/multi-bill')
+// An unsaved expense gets a new time-based id on every build; comparing it would
+// throw away every server preview.
+function previewContent(payload){return JSON.stringify(payload,(key,value)=>key==='expense_id'?undefined:value)}
 function memberPeople(next){return multiBill.people((next.memberOptions||[]).map(m=>({id:m.id,nickname:m.nickname||m.label,is_current:String(m.id)===String(next.currentMemberId)||!!m.isCurrent,is_placeholder:!!m.placeholder})),next.currentMemberId)}
 function memberColor(who,id){return (who[String(id)]||{}).color||'#8F8C84'}
 function convertedMoney(next,amount,approx){const target=next.settlementCurrency||'CNY';return (next.currency!==target||next.actualPaymentAmount?money.formatCodeMoney:money.formatMoney)(target,amount,{approx:!!approx})}
@@ -82,11 +85,11 @@ this.sync({splitMode:'custom',splitChanged:true,financialChanged:true,customShar
  },
  async refreshAuthoritativePreview(){
   if(form.validate(this.data))return
-  const payload=form.buildPayload(this.data), key=JSON.stringify(payload)
+  const payload=form.buildPayload(this.data), key=previewContent(payload)
   this.previewKey=key
   try{
     const result=await api.previewSettlement(this.data.tripId,payload)
-    if(this.stopped || this.previewKey!==key || JSON.stringify(form.buildPayload(this.data))!==key)return
+    if(this.stopped || this.previewKey!==key || previewContent(form.buildPayload(this.data))!==key)return
     const target=payload.settlement_currency
     const group=(result.groups || []).find(g=>g.currency===target)
     if(!group)return
