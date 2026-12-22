@@ -77,7 +77,7 @@ function mineOpen(transfers, currentId) {
     if (!t || t.offset_only || t.direction === 'offset' || !t.from_participant_id) return false
     if (isSettled(t)) return false
     const units = amountUnits(t.amount, t.currency)
-    if (units === 0n) return false
+    if (units === BigInt(0)) return false
     return String(t.from_participant_id) === me || String(t.to_participant_id) === me
   })
 }

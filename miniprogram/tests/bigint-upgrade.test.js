@@ -28,3 +28,23 @@ test('missing BigInt shows the iOS upgrade prompt and skips startup', () => {
   assert.equal(prompts[0].content, '请将系统升级到 iOS 14 或以上后使用')
   assert.equal(cloudInits, 0)
 })
+
+test('published mini program files contain no BigInt literals', () => {
+  const root = path.join(__dirname, '..')
+  const files = []
+  const walk = (dir) => {
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name)
+      if (fs.statSync(full).isDirectory()) {
+        if (name !== 'tests') walk(full)
+      } else if (name.endsWith('.js')) {
+        files.push(full)
+      }
+    }
+  }
+  walk(root)
+  const literal = /(?<![\w$])-?\d+n\b/
+  const hits = files.filter((file) => literal.test(fs.readFileSync(file, 'utf8')))
+    .map((file) => path.relative(root, file))
+  assert.deepEqual(hits, [])
+})
