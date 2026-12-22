@@ -23,6 +23,8 @@
 .login-notice{background:var(--status-danger-bg);color:var(--status-danger);border-radius:24rpx;padding:24rpx;margin-bottom:24rpx;font-size:var(--font-label)}
 .retry{font-size:var(--font-hint);margin:0;background:var(--bg-surface)}
 .bottom-bar .secondary{min-width:180rpx}
+/* A trip whose state is "empty" must not take the shared .empty block padding. */
+.trip-avatar.empty,.trip-status.empty{padding:0}
 .trip-status.empty{color:var(--text-secondary)}
 .home-head{align-items:flex-end}
 .new-trip{margin:0;background:var(--bg-surface);border:1rpx solid var(--border-divider);border-radius:40rpx;font-size:var(--font-body);line-height:76rpx;padding:0 32rpx;flex-shrink:0}
