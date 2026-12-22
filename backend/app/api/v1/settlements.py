@@ -79,7 +79,7 @@ class AdjustmentInput(BaseModel):
 
 
 class ExpenseInput(BaseModel):
-    calculation_version: Literal["legacy", "v2"] = "legacy"
+    calculation_version: Literal["legacy", "v2", "v3"] = "legacy"
     expense_id: str
     payer_id: str
     items: list[ItemInput] = Field(min_length=1, max_length=1000)
