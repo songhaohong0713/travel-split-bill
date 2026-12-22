@@ -117,3 +117,14 @@ backend does not call those functions. The matching backend still accepts
 requests without `Idempotency-Key`; retries from the new mini program send the
 same key and receive the original result. Deploy the backend before uploading
 that mini program.
+
+`20261222010000_idempotency_id.sql` lets two users hold the same idempotency
+key. It replaces `tsb_create_expense_with_idempotency` and `tsb_put_idempotency`
+so that new rows get their own id instead of reusing the key. No table, stored
+row, signature or grant changes. It can be applied before or after the matching
+backend, and must come after `20261221010000_settlement_idempotency.sql`.
+
+`backend/tests/integration/test_full_schema_postgres.py` applies every file here,
+after the `infra/cloudbase` bootstrap files, to an empty PostgreSQL in CI. New
+migrations are picked up by file name. Its stand-ins for CloudBase's own
+`storage` and `auth` objects are minimal: it does not test storage policies.
