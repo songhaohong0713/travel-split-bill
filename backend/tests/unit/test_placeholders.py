@@ -268,7 +268,7 @@ def test_removal_ignores_being_listed_but_not_paying_owing_or_settling():
             }
         ]
     }
-    bill = lambda t: t["expenses"][0]["payload"]["expenses"][0]  # noqa: E731
+    bill = lambda t: t["expenses"][0]["payload"]["expenses"][0]
     owes_nothing = deepcopy(s)
     bill(owes_nothing)["items"][0]["allocation"] = {"a": "1", "p": "0"}
     payer = deepcopy(s)

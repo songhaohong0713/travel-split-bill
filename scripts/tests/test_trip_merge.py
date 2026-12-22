@@ -1,10 +1,10 @@
-import importlib.util
-import unittest
-import json
 import gzip
+import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
+import unittest
 from pathlib import Path
 
 PATH = Path(__file__).resolve().parents[1] / "trip-merge.py"
@@ -62,14 +62,14 @@ class MergeTests(unittest.TestCase):
             raw=gzip.compress(json.dumps({"format":"travel-split-preupgrade-v1",**self.source()}).encode())
             source.write_bytes(raw)
             command=[sys.executable,str(PATH)]
-            first=subprocess.run(command+["preview","--source",str(source),"--output",str(plan)],capture_output=True,text=True)
+            first=subprocess.run(command+["preview","--source",str(source),"--output",str(plan)],capture_output=True,text=True,check=False)
             self.assertEqual(first.returncode,0,first.stderr)
             self.assertNotIn("札幌",first.stdout)
             token=json.loads(plan.read_text(encoding="utf8"))["digest"]
             args=["apply","--source",str(source),"--plan",str(plan),"--confirm",token,"--output",str(output)]
-            self.assertEqual(subprocess.run(command+args,capture_output=True).returncode,0)
+            self.assertEqual(subprocess.run(command+args,capture_output=True,check=False).returncode,0)
             self.assertFalse(json.loads(output.read_text(encoding="utf8"))["import_ready"])
-            self.assertNotEqual(subprocess.run(command+args,capture_output=True).returncode,0)
+            self.assertNotEqual(subprocess.run(command+args,capture_output=True,check=False).returncode,0)
             self.assertEqual(source.read_bytes(),raw)
 
     def test_sql_requires_current_complete_snapshot_and_matching_payment_history(self):

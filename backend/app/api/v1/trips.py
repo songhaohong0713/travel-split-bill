@@ -850,7 +850,8 @@ def _replay_expense(stored: dict[str, Any], body: CreateExpenseRequest) -> JSONR
     """Same key and same body returns the original expense. A different body conflicts."""
     if _same_stored_expense(stored, body):
         return JSONResponse(status_code=status.HTTP_201_CREATED, content=stored)
-    data = stored.get("data") if isinstance(stored.get("data"), dict) else {}
+    raw_data = stored.get("data")
+    data = raw_data if isinstance(raw_data, dict) else {}
     raise HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail={
