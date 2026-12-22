@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import time
 from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
@@ -38,6 +39,7 @@ from app.worker.receipt_cleanup import cleanup_loop
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     validate_auth_configuration()
+    validate_cloudbase_configuration()
     configure_wechat_auth()
     configure_cloudbase_pg()
     configure_receipt_ai()
@@ -133,6 +135,17 @@ async def invalid_request(request, exc):
             }
         },
     )
+
+
+def validate_cloudbase_configuration(environment=None) -> None:
+    values = os.environ if environment is None else environment
+    if values.get("APP_ENV", "").lower() in {"prod", "production"}:
+        env_id = values.get("CLOUDBASE_ENV_ID")
+        api_key = values.get("CLOUDBASE_APIKEY") or values.get("CLOUDBASE_API_KEY")
+        if not env_id or not api_key:
+            raise RuntimeError(
+                "Production requires CLOUDBASE_ENV_ID and a CloudBase API key"
+            )
 
 
 def configure_cloudbase_pg() -> None:

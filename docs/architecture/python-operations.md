@@ -28,6 +28,8 @@ uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}
 {"status":"ok"}
 ```
 
+`GET /readyz` 会实际请求 CloudBase，用来在部署后确认数据库连通。不要把它配成周期性健康检查：数据库短暂变慢时，探针可能把所有实例一起重启。如果 CloudBase Run 支持单独的启动检查，可以把 `/readyz` 配在那里。
+
 本地有 Docker 时可构建并检查：
 
 ```sh
@@ -51,7 +53,7 @@ docker run --rm -e PORT=8080 -p 8080:8080 travel-split-api:local
 | 构建上下文 / 根目录 | 仓库根目录 `.` |
 | 健康检查 | 路径 `/healthz`，端口 `8080` |
 
-首次部署先关闭“自动部署”。确认镜像构建、迁移和 `/healthz` 都成功后，再按需要开启指定分支推送后的自动部署。
+首次部署先关闭“自动部署”。确认镜像构建、迁移、`/healthz` 和一次手动 `/readyz` 都成功后，再按需要开启指定分支推送后的自动部署。
 
 ## Secret 与 PostgreSQL
 
@@ -78,7 +80,7 @@ docker run --rm -e PORT=8080 -p 8080:8080 travel-split-api:local
 1. 在 CloudBase PostgreSQL 的 SQL 编辑器执行 `infra/cloudbase/cloudbase_http_api_migration.sql`，保留成功记录。
 2. 在云托管当前版本环境变量设置 `CLOUDBASE_ENV_ID`、`CLOUDBASE_API_KEY`、`JWT_SECRET`、`WECHAT_APP_ID`、`WECHAT_APP_SECRET` 和 `PORT=8080`。
 3. 使用上表部署 `travel-split-api`，确认 CloudBase 日志无数据库/环境变量异常。
-4. 请求服务公开 HTTPS 地址的 `/healthz`，确认 HTTP 200 和 `{"status":"ok"}`。
+4. 请求服务公开 HTTPS 地址的 `/readyz`，确认 HTTP 200 和 `{"status":"ready"}`。
 5. 再配置小程序合法 request 域名；COS 桶维持私有，不需配置 CDN 或公开读。
 
 ## 观测、安全与故障处理
