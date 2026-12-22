@@ -87,12 +87,14 @@ function storeTokens(tokens) {
   }
   if (typeof wx.base64ToArrayBuffer === 'function') {
     const previousAccount = String(wx.getStorageSync('travel:v2:account') || '')
+    let accountId = ''
     try {
       const encoded=tokens.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')
       const bytes=new Uint8Array(wx.base64ToArrayBuffer(encoded+'='.repeat((4-encoded.length%4)%4)))
       const claims=JSON.parse(Array.from(bytes).map(n=>String.fromCharCode(n)).join(''))
-      require('./offline-trips').setAccount(claims.sub)
-    } catch (_) { require('./offline-trips').setAccount('') }
+      accountId = claims.sub
+    } catch (_) { accountId = '' }
+    require('./offline-trips').setAccount(accountId)
     const nextAccount = String(wx.getStorageSync('travel:v2:account') || '')
     if (previousAccount !== nextAccount) require('./receipt-preview-cache').forAccount(nextAccount)
   }

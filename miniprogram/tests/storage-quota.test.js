@@ -145,6 +145,20 @@ test('legacy ledger caches are adopted into the eviction index', () => {
   assert.equal(kept.length, offline.LEDGER_CACHE_LIMIT)
 })
 
+test('login fails when the account key cannot be stored', async () => {
+  const storage = { 'travel:v2:account': 'a' }
+  const token = 'header.' + Buffer.from(JSON.stringify({ sub: 'b' })).toString('base64url') + '.signature'
+  const api = loadApi({
+    storage,
+    failWrites: (key) => key === 'travel:v2:account',
+    callContainer(options) {
+      options.success({ statusCode: 200, data: { data: { access_token: token, refresh_token: 'refresh-b' } } })
+    },
+  })
+  await assert.rejects(() => api.login(), (error) => error.code === 'STORAGE_FULL')
+  assert.equal(storage['travel:v2:account'], 'a')
+})
+
 test('token refresh retries storage after a quota error', async () => {
   const storage = {
     access_token: 'old',
