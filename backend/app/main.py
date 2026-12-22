@@ -126,7 +126,7 @@ async def invalid_request(request, exc):
     ]
     message = "提交的数据格式不正确"
     if any(error["loc"] and error["loc"][-1] == "dates" for error in exc.errors()):
-        message = "请带上预览返回的日期"
+        message = "没有可结清的日期，请刷新后重试"
     return JSONResponse(
         status_code=422,
         content={

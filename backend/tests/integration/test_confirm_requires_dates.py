@@ -33,7 +33,7 @@ def test_confirm_without_dates_is_rejected_after_preview_with_null_dates(ledger)
     assert refused.status_code == 422
     assert missing.status_code == 422
     assert empty.status_code == 422
-    assert empty.json()["error"]["message"] == "请带上预览返回的日期"
+    assert empty.json()["error"]["message"] == "没有可结清的日期，请刷新后重试"
     ledger_data = c.get(base + "/ledger", headers=auth()).json()["data"]
     assert ledger_data["payments"] == []
     assert {day["date"]: day["status"] for day in ledger_data["days"]} == {
