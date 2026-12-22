@@ -1,7 +1,6 @@
 @import "../../styles/round2.wxss";
 .trip-title{flex:1;min-width:0;word-break:break-all;}
-.invite{border:0;margin:0;line-height:1.5;}
-.menu{background:var(--brand-green-subtle);color:var(--brand-green);border-radius:40rpx;font-size:var(--font-label);font-weight:var(--weight-label);padding:16rpx 28rpx;margin:0}
+.head-button{background:var(--brand-green-subtle);color:var(--brand-green);border-radius:40rpx;font-size:var(--font-label);font-weight:var(--weight-label);line-height:64rpx;padding:0 28rpx;margin:0;flex-shrink:0}
 .list-heading{margin:var(--space-section) 0 var(--space-section-title);}
 .day-card{padding:32rpx;}
 .day-title{font-size:var(--font-body);font-weight:var(--weight-section);}
