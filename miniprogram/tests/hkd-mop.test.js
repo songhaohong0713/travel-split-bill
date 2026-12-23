@@ -19,7 +19,7 @@ test('HKD and MOP are formatted with their code and two decimals',()=>{
 test('every offered currency can be calculated and has a name',()=>{
  for(const name of ['trips','trip-create']){
   const data=pageData(name)
-  assert.ok(data.currencies.includes('HKD')&&data.currencies.includes('MOP'),name)
+  assert.deepEqual([...data.currencies],['CNY','HKD','MOP','JPY','USD','KRW','EUR'],name)
   for(const code of data.currencies){assert.ok(data.currencyLabels[code].endsWith(' '+code));assert.doesNotThrow(()=>money.units('1',code))}
  }
  const expense=pageData('expense')
