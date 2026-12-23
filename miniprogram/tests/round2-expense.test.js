@@ -230,7 +230,7 @@ test('a trip not yet started: the first day is the default, today\'s rate is use
  const asked=[];let saved;const p=pageHarness(tripApi({getExchangeRate:todays(asked),createExpense:async(t,d,payload)=>{saved={d,payload};return {occurred_at:d}}}));
  p.setData({today:'2026-12-24',dateTouched:false});await p.selectTrip(upcoming);p.setData({currency:'JPY'});await p.refreshRate();
  assert.equal(p.data.occurredAt,'2027-01-13');assert.equal(asked.at(-1),'2027-01-13');
- assert.equal(p.data.referenceRate,'0.0422');assert.equal(p.data.rateStatus,'出发前付款，按今天（12月24日）参考汇率 0.0422');assert.equal(p.data.prepay,true);
+ assert.equal(p.data.referenceRate,'0.0422');assert.equal(p.data.rateStatus,'消费日未到，按今天（12月24日）参考汇率 0.0422');assert.equal(p.data.prepay,true);
  p.onField({currentTarget:{dataset:{field:'amount'}},detail:{value:'30000'}});await p.save();
  assert.equal(saved.d,'2027-01-13');assert.equal(saved.payload.expenses[0].reference_rate,'0.0422');assert.equal(saved.payload.expenses[0].reference_rate_source,'prepaid:2026-12-24');
 })
@@ -270,4 +270,23 @@ test('the actual charge field is offered outside the extra options for a prepaid
  assert.equal(wxml.split('data-field="actualPaymentAmount"').length-1,1);assert.equal(wxml.split(use).length-1,2);
  const early=wxml.indexOf('wx:if="{{prepay}}"'),more=wxml.indexOf('<block wx:if="{{showMore}}">'),late=wxml.indexOf('<block wx:if="{{!prepay}}">'+use);
  assert.ok(early>0&&early<more&&more<late);assert.ok(wxml.indexOf(use,early)<more);
+})
+
+test('the rate line names the day the rate is from; only a rate fetched today says today',async()=>{
+ // Fetched when the trip's today is not the phone's today: the day alone.
+ let p=pageHarness(tripApi({getExchangeRate:todays([])}));p.setData({today:'2026-12-25',currency:'JPY',occurredAt:'2027-01-13'});await p.refreshRate();
+ assert.equal(p.data.rateStatus,'消费日未到，按 12月24日 参考汇率 0.0422');
+ // Recorded and paid on the 20th, later moved to the first day of the trip.
+ const paid={id:'e',revision:1,occurred_at:'2026-12-20',payload:{participants:['a','b'],settlement_currency:'CNY',expenses:[{expense_id:'bill',payer_id:'a',settlement_currency:'CNY',reference_rate:'0.05',reference_rate_source:'frankfurter',items:[{item_id:'total',amount:{currency:'JPY',amount:'30000'},allocation:{a:'0.5',b:'0.5'}}]}]}};
+ p=pageHarness(tripApi({getExchangeRate:todays([])}));p.setData({today:'2026-12-24'});p.sync({...f.hydrate(paid),memberOptions:members,financialChanged:false});
+ await p.changeDate('2027-01-13');assert.equal(p.data.referenceRate,'0.05');assert.equal(p.data.referenceRateSource,'prepaid:2026-12-20');assert.equal(p.data.rateStatus,'已保存汇率 · 按 12月20日 参考汇率（非消费日参考）');
+ assert.equal(f.buildPayload({...p.data,financialChanged:true}).expenses[0].reference_rate_source,'prepaid:2026-12-20');
+ // Saved by the earlier client for a day still ahead: its day is unknown, so none is shown.
+ const old=prepaidRecord();old.payload.expenses[0].reference_rate_source='frankfurter';
+ p=pageHarness(tripApi({getExchangeRate:todays([])}));p.setData({today:'2026-12-24'});p.sync({...f.hydrate(old),memberOptions:members,financialChanged:false});
+ assert.equal(p.data.rateStatus,'已保存汇率');await p.changeDate('2027-01-14');assert.equal(p.data.referenceRateSource,'frankfurter');assert.equal(p.data.rateStatus,'已保存汇率');
+ // Kept by hand: never relabelled.
+ const manual=prepaidRecord();manual.payload.expenses[0].reference_rate_source='manual';manual.occurred_at='2026-12-20';
+ p=pageHarness(tripApi({getExchangeRate:todays([])}));p.setData({today:'2026-12-24'});p.sync({...f.hydrate(manual),memberOptions:members,financialChanged:false});
+ await p.changeDate('2027-01-13');assert.equal(p.data.referenceRateSource,'manual');
 })
