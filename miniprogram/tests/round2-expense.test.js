@@ -290,3 +290,10 @@ test('the rate line names the day the rate is from; only a rate fetched today sa
  p=pageHarness(tripApi({getExchangeRate:todays([])}));p.setData({today:'2026-12-24'});p.sync({...f.hydrate(manual),memberOptions:members,financialChanged:false});
  await p.changeDate('2027-01-13');assert.equal(p.data.referenceRateSource,'manual');
 })
+
+test('when no rate comes back, the actual charge stays up front only for a day still ahead',async()=>{
+ let fail=false;const p=pageHarness(tripApi({getExchangeRate:async(...a)=>{if(fail)throw {message:'网络不可用'};return todays([])(...a)}}));
+ p.setData({today:'2026-12-24',currency:'JPY',occurredAt:'2027-01-13'});await p.refreshRate();assert.equal(p.data.prepay,true);
+ fail=true;await p.changeDate('2026-12-20');assert.match(p.data.rateError,/网络/);assert.equal(p.data.prepay,false);
+ await p.changeDate('2027-01-13');assert.equal(p.data.prepay,true);
+})
