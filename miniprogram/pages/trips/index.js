@@ -5,7 +5,7 @@ const offline = require('../../services/offline-trips')
 const sortNames={date:'出行日期',recent:'最近记账',pending:'待结清优先'}
 const {CURRENCY_LABELS}=require('../../services/money')
 Page({
-  data:{featured:null,tripCount:0,trips:[],allTrips:[],loading:true,error:'',authFailed:false,hasLoaded:false,greeting:'',sort:'date',sortLabel:'出行日期',hideSettled:false,sortOpen:false,balanceReady:false,visibleCount:0,singleSummary:true,emptyReady:false,name:'',currency:'CNY',currencies:['CNY','HKD','MOP','JPY','USD','KRW'],currencyLabels:CURRENCY_LABELS,startDate:'',endDate:'',creating:false,currencyOpen:false,tripPickOpen:false,tripPickOptions:[]},
+  data:{featured:null,tripCount:0,trips:[],allTrips:[],loading:true,error:'',authFailed:false,hasLoaded:false,greeting:'',sort:'date',sortLabel:'出行日期',hideSettled:false,sortOpen:false,balanceReady:false,visibleCount:0,singleSummary:true,emptyReady:false,name:'',currency:'CNY',currencies:['CNY','HKD','MOP','JPY','USD','KRW','EUR'],currencyLabels:CURRENCY_LABELS,startDate:'',endDate:'',creating:false,currencyOpen:false,tripPickOpen:false,tripPickOptions:[]},
   onLoad(){
         const pref=wx.getStorageSync && wx.getStorageSync('trip-list-preferences') || {}
     this.setData({greeting:ui.greeting(),sort:pref.sort || 'date',sortLabel:sortNames[pref.sort] || '出行日期',hideSettled:!!pref.hideSettled})

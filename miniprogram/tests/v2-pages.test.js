@@ -174,3 +174,38 @@ test('tapping revoke twice opens one dialog and sends one request',async()=>{
   const again=tap();assert.equal(dialogs.length,2,name);dialogs[1].success({confirm:false});await again;assert.equal(revoked,1,name);
  }
 });
+
+test('tapping confirm receipt or mark paid twice opens one dialog and sends one request',async()=>{
+ const pair={currency:'CNY',amount:'10.00',from_participant_id:'b',to_participant_id:'a'};
+ const view={currency:'CNY',amount:'10.00',viewKey:'v',from:{id:'b',name:'B'},to:{id:'a',name:'A'}};
+ for(const name of ['day-bill','payments'])for(const kind of ['confirm','paid']){
+  let sent=0;const dialogs=[];
+  const p=loadPage(name,{previewPayment:async()=>({dates:['2026-10-29'],token:'t',transfers:[pair]}),markPayment:async()=>{sent++},markPaid:async()=>{sent++}},{showModal:o=>dialogs.push(o)});
+  p.reload=p.load=async()=>{};p.data.multiRows=[view];p.rows=[{key:'k',tripId:'t',view}];
+  global.wx={showModal:o=>dialogs.push(o)};
+  const tap=()=>p.act({currentTarget:{dataset:{index:0,key:'k',kind}}});
+  try{
+   const taps=[tap(),tap()];assert.equal(dialogs.length,1,name+' '+kind);
+   dialogs[0].success({confirm:true});await Promise.all(taps);assert.equal(p.data.error,'');assert.equal(sent,1,name+' '+kind);
+  }finally{delete global.wx}
+ }
+});
+
+test('tapping the two-person settle button twice opens one dialog and sends one request',async()=>{
+ let sent=0;const dialogs=[];
+ const p=loadPage('day-bill',{previewPayment:async()=>({dates:['2026-10-29'],token:'t',groups:[{currency:'CNY',amount:'10.00',from_participant_id:'b',to_participant_id:'a'}]}),markPayment:async()=>{sent++},markPaid:async()=>{sent++}},{showModal:o=>dialogs.push(o)});
+ p.reload=async()=>{};Object.assign(p.data,{loading:false,date:'2026-10-29',current:'a',labels:{a:'A',b:'B'},transfers:[]});
+ const taps=[p.confirmPayment(),p.confirmPayment()];await new Promise(r=>setTimeout(r,20));assert.equal(dialogs.length,1);
+ dialogs[0].success({confirm:true});await Promise.all(taps);assert.equal(p.data.error,'');assert.equal(sent,1);
+});
+
+test('tapping delete trip or remove member twice opens one dialog and sends one request',async()=>{
+ let deleted=0,removed=0;const dialogs=[];
+ const p=loadPage('trip-detail',{deleteTrip:async()=>{deleted++},deletePlaceholder:async()=>{removed++}},{showModal:o=>dialogs.push(o),reLaunch(){}});
+ p.reload=async()=>{};Object.assign(p.data,{isOwner:true,tripId:'t',memberRows:[{id:'m',label:'小周',removable:true}]});
+ let taps=[p.deleteManagedTrip(),p.deleteManagedTrip()];assert.equal(dialogs.length,1);
+ dialogs[0].success({confirm:true});await Promise.all(taps);assert.equal(deleted,1);
+ const remove=()=>p.removePlaceholder({currentTarget:{dataset:{id:'m'}}});
+ taps=[remove(),remove()];assert.equal(dialogs.length,2);
+ dialogs[1].success({confirm:true});await Promise.all(taps);assert.equal(removed,1);
+});

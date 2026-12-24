@@ -59,7 +59,7 @@ async def require_receipt_quota(cloud, session, user_id: str) -> None:
             429,
             detail={
                 "code": "RECEIPT_LIMIT_REACHED",
-                "message": "今天上传的小票太多了，请明天再试，或手动填写",
+                "message": "最近 24 小时上传的小票太多了，请稍后再试，或手动填写",
             },
         )
 

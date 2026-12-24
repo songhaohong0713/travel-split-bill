@@ -125,7 +125,7 @@ Page({
   async setTimezone(e){
     if(!this.data.isOwner||!this.data.timezoneNeedsSetup||this.data.managing)return;
     const selected=timezoneOptions[Number(e.detail.value)];if(!selected)return;
-    if(!await ui.confirm('将固定使用 '+selected.label+' 判断每日账单是否结束，双方保持一致，设置后不可更改。','设置旅行时区'))return;
+    if(!await ui.confirmOnce(this,'将固定使用 '+selected.label+' 判断每日账单是否结束，双方保持一致，设置后不可更改。','设置旅行时区'))return;
     this.setData({managing:true});try{await api.setTripTimezone(this.data.tripId,selected.offset);await this.reload()}catch(e){this.setData({error:e.message||'时区保存失败'})}finally{this.setData({managing:false})}
   },
   onNickname(e){this.setData({nickname:e.detail.value})},
@@ -145,7 +145,7 @@ Page({
   async removePlaceholder(e){
     const member=(this.data.memberRows || []).find(m=>m.id===e.currentTarget.dataset.id)
     if(!member || !member.removable || this.data.addingMember)return
-    if(!await ui.confirm(`删除后 ${member.label} 不再出现在这段旅行里。已有消费或结清记录的成员不能删除。`,'删除占位成员'))return
+    if(!await ui.confirmOnce(this,`删除后 ${member.label} 不再出现在这段旅行里。已有消费或结清记录的成员不能删除。`,'删除占位成员'))return
     this.setData({addingMember:true,memberError:''})
     try{await api.deletePlaceholder(this.data.tripId,member.id);await this.reload()}
     catch(e){this.setData({memberError:e.message || '删除失败，请重试'})}
@@ -172,7 +172,7 @@ Page({
   },
   async deleteManagedTrip(){
     if(!this.data.isOwner || this.data.managing)return
-    if(!await ui.confirm('将永久删除旅行、全部消费、邀请和结算记录。','删除旅行'))return
+    if(!await ui.confirmOnce(this,'将永久删除旅行、全部消费、邀请和结算记录。','删除旅行'))return
     try{await api.deleteTrip(this.data.tripId);wx.reLaunch({url:'/pages/trips/index'})}
     catch(e){this.setData({error:e.message || '删除失败'})}
   },
