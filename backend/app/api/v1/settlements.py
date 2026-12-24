@@ -16,6 +16,7 @@ from app.api.idempotency import (
 )
 from app.api.v1.trips import _not_found, require_trip_member
 from app.core.allocation import Allocation
+from app.core.business_time import business_today
 from app.core.money import Money
 from app.core.settlement import (
     Adjustment,
@@ -250,16 +251,22 @@ async def exchange_rate(
     today = None
     if trip_id:
         today = await _trip_today(trip_id, request, session, user_id)
+    # Money paid before its day in the ledger, such as a ticket booked ahead,
+    # is converted at the latest rate there is. The provider still refuses a
+    # future date; which day is "today" is decided here, in the trip's timezone.
+    rate_date = min(requested_date, date.fromisoformat(today or business_today()))
     try:
         async with httpx.AsyncClient() as client:
             quote = await FrankfurterRates(client).quote(
-                requested_date, from_currency, to_currency, today=today
+                rate_date, from_currency, to_currency, today=today
             )
     except RateUnavailable as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"code": "RATE_UNAVAILABLE", "message": str(exc)},
         ) from exc
+    quote["requested_date"] = requested_date.isoformat()
+    quote["rate_date"] = rate_date.isoformat()
     return {"data": quote}
 
 
