@@ -74,6 +74,16 @@ logger = logging.getLogger(__name__)
 
 
 @app.middleware("http")
+async def note_write_for_cleanup(request, call_next):
+    """A write may queue receipt files for deletion: see cleanup_loop."""
+    try:
+        return await call_next(request)
+    finally:
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            app.state.cleanup_due = True
+
+
+@app.middleware("http")
 async def ledger_calendar_timezone(request, call_next):
     try:
         offset = int(request.headers.get("X-Client-Timezone-Offset", "0"))

@@ -155,10 +155,14 @@ def cleanup_unreferenced(session, trip_id, previous_job):
         queue_image(session, image)
 
 
-async def drain_cleanup(cloud, session, storage):
-    """Bounded, idempotent worker. Failed deletions remain queued for the next run."""
+async def drain_cleanup(cloud, session, storage) -> bool:
+    """Bounded, idempotent worker. Failed deletions remain queued for the next run.
+
+    Returns whether another run is needed: the queue could not be read, a
+    deletion failed, or there may be more rows than one run takes."""
     if storage is None:
-        return
+        return False
+    pending = False
     try:
         rows = (
             await cloud.request(
@@ -177,6 +181,7 @@ async def drain_cleanup(cloud, session, storage):
                 .limit(20)
             ).all()
         )
+        pending = len(rows) >= 20
         for row in rows:
             key = row["object_key"] if cloud else row.object_key
             try:
@@ -189,6 +194,7 @@ async def drain_cleanup(cloud, session, storage):
                     session.delete(row)
                     session.commit()
             except (ReceiptStorageError, CloudBasePgError):
+                pending = True
                 try:
                     if cloud:
                         await cloud.request(
@@ -205,6 +211,8 @@ async def drain_cleanup(cloud, session, storage):
                 logger.warning("receipt_cleanup_retry_pending")
     except CloudBasePgError:
         logger.warning("receipt_cleanup_queue_unavailable")
+        return True
+    return pending
 
 
 async def sweep_inbox(storage, *, max_age_seconds: int = 3600) -> None:
