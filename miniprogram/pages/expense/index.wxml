@@ -4,7 +4,7 @@
  <view wx:elif="{{loadFailed}}" class="card"><text class="error">{{error}}</text><button class="secondary" bindtap="retryLoad">重试</button></view>
  <block wx:else>
  <view class="page-head">
-  <text class="title">{{expenseId ? '编辑消费' : '记一笔'}}</text>
+  <view class="head-line"><text class="title">{{expenseId ? '编辑消费' : '记一笔'}}</text><text wx:if="{{expenseId && canDelete}}" class="head-delete" bindtap="deleteExpense">{{deleting ? '删除中…' : '删除'}}</text><text wx:elif="{{expenseId}}" class="head-delete off">只有记账人或创建者可以删除</text></view>
   <picker wx:if="{{!tripLocked}}" range="{{tripNames}}" value="{{tripIndex}}" bindchange="onTrip">
    <view class="trip-subtitle"><text>{{tripName}}</text><text wx:if="{{tripOngoing}}" class="badge">进行中</text><view class="chevron"></view></view>
   </picker>
@@ -12,10 +12,10 @@
  </view>
  <view class="recognize-row">
   <text wx:if="{{receiptRecognized}}" class="receipt-tag">✓ 已识别小票，请核对</text>
-  <button wx:if="{{receiptPath || receiptStatus === 'available'}}" class="text-button" loading="{{receiptLoading || previewLoading}}" disabled="{{receiptLoading || uploadingReceipt || previewLoading}}" bindtap="previewReceipt">查看小票原图</button>
+  <button wx:if="{{receiptPath || receiptStatus === 'available'}}" class="receipt-button" loading="{{receiptLoading || previewLoading}}" disabled="{{receiptLoading || uploadingReceipt || previewLoading}}" bindtap="previewReceipt"><view class="receipt-icon"></view><text>查看小票</text><text class="muted">›</text></button>
   <text wx:elif="{{receiptLoading}}" class="muted small">正在读取小票…</text>
   <button wx:elif="{{receiptStatus === 'unavailable'}}" class="text-button" bindtap="loadReceipt">重试读取原图</button>
-  <button wx:if="{{!receiptLoading && receiptStatus !== 'unavailable' && (expenseId || !receiptPath)}}" class="text-button" loading="{{uploadingReceipt}}" disabled="{{uploadingReceipt || saving}}" bindtap="chooseReceipt">{{expenseId ? (receiptStatus === 'available' ? '更换小票' : '补传小票') : '拍照 / 选小票'}}</button>
+  <button wx:if="{{!receiptLoading && receiptStatus !== 'unavailable' && (expenseId || !receiptPath)}}" class="receipt-button" loading="{{uploadingReceipt}}" disabled="{{uploadingReceipt || saving}}" bindtap="chooseReceipt"><view wx:if="{{!expenseId}}" class="receipt-icon"></view><text>{{expenseId ? (receiptStatus === 'available' ? '更换小票' : '补传小票') : '拍照 / 选小票'}}</text></button>
  </view>
  <text wx:if="{{receiptStatus === 'missing'}}" class="muted small block">历史小票未保留原图，可重新上传。</text>
  <text wx:if="{{expenseId && receiptAttachmentPending}}" class="muted small block">小票已上传，保存后关联到这笔消费；金额和分摊保持不变。</text>
@@ -25,24 +25,24 @@
  <button wx:if="{{ocrRetryable && receiptJobId && receiptPath && !expenseId && !reading}}" class="text-button" disabled="{{uploadingReceipt || saving}}" bindtap="retryOcr">重新识别小票</button>
  <view wx:if="{{reading}}" class="card ocr-progress"><text class="block">{{ocrStage}}</text><text class="muted block">已用时 {{ocrElapsed}} 秒 · 完成后会自动填入</text><button class="text-button" bindtap="continueManual">继续手动填写</button></view>
  <view class="amount-card card">
-  <input class="merchant" placeholder="商户 / 消费名称（可选）" value="{{title}}" data-field="title" bindinput="onField" />
-  <view class="amount-line">
-   <input class="amount-input" type="digit" placeholder="金额" placeholder-style="font-size:28px;color:#8F8C84" value="{{amount}}" data-field="amount" bindinput="onField" />
+  <input class="merchant {{focused === 'title' ? 'focus' : ''}}" placeholder="商户 / 消费名称（可选）" value="{{title}}" data-field="title" data-focus="title" bindinput="onField" bindfocus="onFocus" bindblur="onBlur" />
+  <view class="amount-line {{focused === 'amount' ? 'focus' : ''}}">
+   <input class="amount-input" type="digit" placeholder="金额" placeholder-style="font-size:28px;color:#8F8C84" value="{{focused === 'amount' ? amount : amountDisplay}}" data-field="amount" data-focus="amount" bindinput="onField" bindfocus="onFocus" bindblur="onBlur" />
    <picker range="{{currencyLabels}}" value="{{currencyIndex}}" bindchange="onCurrency"><view class="currency chip"><text>{{currency}}</text><view class="chevron"></view></view></picker>
   </view>
   <text wx:if="{{currencyDefaultHint && !expenseId}}" class="muted small block currency-hint">{{currencyDefaultHint}}</text>
-  <text wx:if="{{convertedText}}" class="conversion-note">{{convertedText}} · {{actualPaymentAmount ? '按实际扣款折算' : showMore ? '汇率见下方' : '汇率 1 ' + currency + ' = ' + (referenceRateLabel || '—') + ' ' + settlementCurrency}}</text>
+  <text wx:if="{{convertedText}}" class="conversion-note">{{convertedText}} · {{actualPaymentAmount ? '按实际扣款折算' : '汇率 1 ' + currency + ' = ' + (referenceRateLabel || '—') + ' ' + settlementCurrency}}</text>
   <text wx:if="{{ocrStatus && !receiptRecognized && !reading}}" class="ocr-note">{{ocrStatus}}</text>
  </view>
  <view wx:if="{{prepay}}" class="card detail-card prepay-card"><text wx:if="{{!actualPaymentAmount && !rateLoading}}" class="muted small block">{{rateStatus}}</text><template is="actualPayment" data="{{actualPaymentAmount,actualCurrencyIndex,currencyLabels,actualPaymentCurrency,settlementCurrency,paymentToSettlementRate,actualPaymentUnchanged}}"/></view>
  <view class="card field-card">
   <view class="date-section">
-   <view class="row"><text class="field-label">日期</text><text wx:if="{{receiptDate}}" class="date-receipt {{!dateFromReceipt ? 'date-warning' : ''}}">{{dateFromReceipt ? '与小票日期一致' : '已修改，与小票日期不同'}}</text></view>
+   <text class="field-label block">日期</text>
    <view class="date-options">
     <block wx:for="{{dateChips}}" wx:key="key"><button wx:if="{{item.key !== 'calendar'}}" class="chip {{dateChoice === item.key ? 'date-selected' : ''}}" data-value="{{item.value}}" bindtap="quickDate">{{item.label}}</button></block>
-    <view class="calendar-option {{dateChoice === 'calendar' ? 'date-selected' : ''}}"><calendar-sheet id="expense-date-picker" active="{{dateChoice === 'calendar'}}" label="{{dateChoice === 'calendar' ? occurredAt : '选日期'}}" value="{{occurredAt}}" bindselect="onDate" /></view>
+    <view class="calendar-option {{dateChoice === 'calendar' ? 'date-selected' : ''}}"><calendar-sheet id="expense-date-picker" active="{{dateChoice === 'calendar'}}" label="{{dateChoice === 'calendar' ? dateLabel : '选日期'}}" value="{{occurredAt}}" bindselect="onDate" /></view>
    </view>
-   <text wx:if="{{dateWarning}}" class="date-warning small block">{{dateWarning}}</text>
+   <view wx:if="{{dateNote}}" class="date-note {{dateNote.level}}"><text wx:if="{{dateNote.level === 'warn'}}" class="warn-icon">!</text><text>{{dateNote.text}}</text></view>
   </view>
   <view class="payer-field">
    <text class="field-label block">谁付的钱</text>
@@ -64,7 +64,7 @@
      <text wx:if="{{multiMembers}}" class="check {{item.shared ? 'on' : ''}}">{{item.shared ? '✓' : ''}}</text>
      <view class="sharer-name"><text>{{item.label}}</text><text wx:if="{{item.isCurrent}}" class="me-tag"> · 我</text><text wx:if="{{item.placeholder}}" class="muted small block">占位成员</text><text wx:if="{{item.shared && item.convertedText}}" class="muted small block">{{item.convertedText}}</text></view>
      <block wx:if="{{item.shared}}">
-      <input class="sharer-input" type="digit" value="{{item.shareValue}}" placeholder="0" data-id="{{item.id}}" catchtap="noop" bindinput="onCustomAmount" />
+      <input class="sharer-input" type="digit" value="{{focused === 'share:' + item.id ? item.shareValue : item.shareDisplay}}" placeholder="0" data-id="{{item.id}}" data-focus="share:{{item.id}}" catchtap="noop" bindinput="onCustomAmount" bindfocus="onFocus" bindblur="onBlur" />
       <text class="muted small">{{currency}}</text>
      </block>
      <view wx:else class="share-amount"><text>不参与</text></view>
@@ -76,17 +76,44 @@
  </view>
  <text wx:if="{{expenseId && memberCount > 1}}" class="muted small block history-note">若原日期已结清，修改产生的差额计入后续未结清日，原结清记录保留。</text>
  <view wx:if="{{multiBillWarning}}" class="notice">{{multiBillWarning}}</view>
- <view class="more-heading card" bindtap="toggle">
-  <view><text class="block">{{showMore ? '收起更多选项' : '更多选项 · 商品明细'}}</text><text class="muted small">商品明细（{{items.length}} 项）· 汇率与实际扣款 · 账单调整</text></view>
-  <view class="chevron {{showMore ? 'up' : ''}}"></view>
+ <view class="card fold-card">
+  <view class="fold-row" bindtap="toggleItems"><text class="fold-title">商品明细</text><view class="fold-side"><text>{{itemsSummary}}</text><view class="chevron {{showItems ? 'up' : ''}}"></view></view></view>
+  <view wx:if="{{showItems}}" class="fold-panel" id="items-panel">
+   <text class="muted small block">{{multiMembers ? '点标签切换：平分给勾选的人，或归某一个人' : '点标签切换「平分 / 我的 / 同行人的」'}}</text>
+   <view wx:for="{{items}}" wx:key="id" class="item-editor" id="item-row-{{index}}">
+    <view class="item-main">
+     <input class="item-name" placeholder="商品名称" value="{{item.name}}" data-id="{{item.id}}" data-field="name" bindinput="onItem" />
+     <button class="owner-tag {{item.owner === currentMemberId ? 'owner-self' : item.owner && item.owner !== 'equal' ? 'owner-friend' : ''}}" data-id="{{item.id}}" bindtap="itemCustom">{{item.ownerLabel}}</button>
+     <input class="item-amount" type="digit" placeholder="金额" value="{{focused === 'item:' + item.id ? item.amount : item.amountDisplay}}" data-id="{{item.id}}" data-field="amount" data-focus="item:{{item.id}}" bindinput="onItem" bindfocus="onFocus" bindblur="onBlur" />
+     <text class="row-remove" data-id="{{item.id}}" bindtap="removeItem">✕</text>
+    </view>
+    <text wx:if="{{item.raw.tax_amount}}" class="muted small block">原税额 {{item.taxDisplay || item.raw.tax_amount.amount}}（{{item.raw.tax_included ? '已含' : '另计'}}）</text>
+   </view>
+   <button class="text-button add-item" bindtap="addItem">＋ 添加商品</button>
+   <view class="adjust-block">
+    <text class="field-label block">优惠与加收</text>
+    <view class="type-chips"><text wx:for="{{adjustmentTypes}}" wx:key="key" class="type-chip {{item.active ? 'active' : ''}}" data-type="{{item.key}}" bindtap="addAdjustment">{{item.label}}</text></view>
+    <view wx:for="{{adjustmentRows}}" wx:key="id" class="adjust-row" id="adjustment-row-{{index}}">
+     <text class="adjust-name">{{item.label}}</text>
+     <text class="adjust-sign {{item.choose ? 'choose' : ''}}" data-id="{{item.id}}" bindtap="adjustmentDirection">{{item.add ? '＋' : '−'}}</text>
+     <input class="adjust-input" type="digit" placeholder="金额" value="{{focused === 'adj:' + item.id ? item.value : item.display}}" data-id="{{item.id}}" data-focus="adj:{{item.id}}" bindinput="onAdjustment" bindfocus="onFocus" bindblur="onBlur" />
+     <text class="muted small">{{currency}}</text>
+     <text class="row-remove" data-id="{{item.id}}" bindtap="removeAdjustment">✕</text>
+    </view>
+    <text wx:if="{{keptAdjustments}}" class="muted small block">另有 {{keptAdjustments}} 笔退款记录，保存时保持不变</text>
+    <text wx:if="{{totalCheck}}" class="total-check {{totalCheck.ok ? 'ok' : 'off'}}">{{totalCheck.text}}</text>
+   </view>
+  </view>
+  <view class="fold-row second" bindtap="toggleRate"><text class="fold-title">汇率与实际扣款</text><view class="fold-side"><text>{{rateSummary}}</text><view class="chevron {{showRate ? 'up' : ''}}"></view></view></view>
+  <view wx:if="{{showRate}}" class="fold-panel" id="rate-panel">
+   <view class="rate-row"><text>汇率</text><text>1 {{currency}} = </text><input wx:if="{{!actualPaymentAmount}}" type="digit" value="{{referenceRate}}" data-field="referenceRate" bindinput="onField" /><text wx:else>{{effectiveRate}}</text><text>{{actualPaymentAmount ? actualPaymentCurrency : settlementCurrency}}</text></view>
+   <text class="muted small">{{actualPaymentAmount ? '由实际扣款倒推的有效汇率' : rateStatus + ' · 点数字可修改'}}</text>
+   <button wx:if="{{rateError && !actualPaymentAmount}}" class="text-button" loading="{{rateLoading}}" disabled="{{rateLoading}}" bindtap="refreshRate">重试获取汇率</button>
+   <button wx:if="{{rateError && savedRateLabel && !actualPaymentAmount}}" class="text-button" bindtap="useSavedRate">{{savedRateLabel}}</button>
+   <block wx:if="{{!prepay}}"><template is="actualPayment" data="{{actualPaymentAmount,actualCurrencyIndex,currencyLabels,actualPaymentCurrency,settlementCurrency,paymentToSettlementRate,actualPaymentUnchanged}}"/></block>
+  </view>
  </view>
- <block wx:if="{{showMore}}">
- <view class="card detail-card"><view class="section-heading"><text>商品明细</text><text class="muted small">{{items.length}} 项</text></view><text class="muted small">{{multiMembers ? '点标签切换：平分给勾选的人，或归某一个人' : '点标签切换「平分 / 我的 / 同行人的」'}}</text><view wx:for="{{items}}" wx:key="id" class="item-editor"><view class="item-main"><view class="item-description"><input placeholder="商品名称" value="{{item.name}}" data-id="{{item.id}}" data-field="name" bindinput="onItem" /><button class="owner-tag {{item.owner === currentMemberId ? 'owner-self' : item.owner && item.owner !== 'equal' ? 'owner-friend' : ''}}" data-id="{{item.id}}" bindtap="itemCustom">{{item.ownerLabel}}</button></view><input class="item-amount" type="digit" placeholder="金额" value="{{item.amount}}" data-id="{{item.id}}" data-field="amount" bindinput="onItem" /><text class="muted small item-currency">{{currency}}</text></view><view class="row"><text wx:if="{{item.raw.tax_amount}}" class="muted small">原税额 {{item.taxDisplay || item.raw.tax_amount.amount}}（{{item.raw.tax_included ? '已含' : '另计'}}）</text><button class="text-button danger small" data-id="{{item.id}}" bindtap="removeItem">移除</button></view></view><text wx:if="{{itemDifferenceText}}" class="error block">{{itemDifferenceText}}</text><view class="row item-footer"><button class="text-button" bindtap="addItem">＋ 添加商品</button><text>总额 {{amount || '0'}} {{currency}}</text></view></view>
- <view class="card detail-card"><view class="section-heading"><text>汇率与实际扣款</text></view><view class="rate-row"><text>汇率</text><text>1 {{currency}} = </text><input wx:if="{{!actualPaymentAmount}}" type="digit" value="{{referenceRate}}" data-field="referenceRate" bindinput="onField" /><text wx:else>{{effectiveRate}}</text><text>{{actualPaymentAmount ? actualPaymentCurrency : settlementCurrency}}</text></view><text class="muted small">{{actualPaymentAmount ? '由实际扣款倒推的有效汇率' : rateStatus + ' · 点数字可修改'}}</text><button wx:if="{{rateError && !actualPaymentAmount}}" class="text-button" loading="{{rateLoading}}" disabled="{{rateLoading}}" bindtap="refreshRate">重试获取汇率</button><button wx:if="{{rateError && savedRateLabel && !actualPaymentAmount}}" class="text-button" bindtap="useSavedRate">{{savedRateLabel}}</button><block wx:if="{{!prepay}}"><template is="actualPayment" data="{{actualPaymentAmount,actualCurrencyIndex,currencyLabels,actualPaymentCurrency,settlementCurrency,paymentToSettlementRate,actualPaymentUnchanged}}"/></block></view>
- <view class="card detail-card"><view class="row"><view><text class="block">账单调整</text><text class="muted small">折扣、免税、优惠券、小费</text></view><button class="text-button" bindtap="addAdjustment">＋ 添加</button></view><view wx:for="{{adjustments}}" wx:key="id" class="input-row"><view class="adjustment-sign"><button class="chip {{item.direction === 'add' ? 'active' : ''}}" data-id="{{item.id}}" data-direction="add" bindtap="adjustmentDirection">加收</button><button class="chip {{item.direction !== 'add' ? 'active' : ''}}" data-id="{{item.id}}" data-direction="discount" bindtap="adjustmentDirection">优惠</button></view><input type="digit" placeholder="金额" value="{{item.amount < 0 ? -item.amount : item.amount}}" data-id="{{item.id}}" bindinput="onAdjustment" /><button class="text-button danger" data-id="{{item.id}}" bindtap="removeAdjustment">移除</button></view></view>
- </block>
  <view wx:if="{{error}}" class="error">{{error}}</view>
- <button wx:if="{{expenseId && canDelete}}" class="delete-button" loading="{{deleting}}" disabled="{{deleting || saving}}" bindtap="deleteExpense">删除消费</button>
- <view class="bottom-bar"><text wx:if="{{uploadingReceipt}}" class="save-note">正在保存小票图片，请稍候…</text><text wx:else class="save-note">保存后记入「{{tripName}} · {{occurredAt}}」账单</text><view class="save-actions"><button wx:if="{{!expenseId}}" class="secondary" data-continue="1" disabled="{{saving || uploadingReceipt || reading || dateDecisionPending}}" bindtap="save">保存并继续</button><button class="primary" loading="{{saving}}" disabled="{{saving || uploadingReceipt || reading || dateDecisionPending}}" bindtap="save">{{expenseId ? '保存修改' : '保存'}}</button></view></view>
+ <view class="bottom-bar"><text wx:if="{{uploadingReceipt}}" class="save-note">正在保存小票图片，请稍候…</text><text wx:else class="save-note">保存后记入「{{tripName}} · {{dateLabel}}」账单</text><view class="save-actions"><button class="primary" loading="{{saving}}" disabled="{{saving || uploadingReceipt || reading || dateDecisionPending}}" bindtap="save">{{expenseId ? '保存修改' : '保存'}}</button></view></view>
  </block>
 </view>

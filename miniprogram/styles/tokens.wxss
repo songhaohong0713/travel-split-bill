@@ -39,7 +39,7 @@ page {
   --size-button-l-h: 108rpx;
   --size-button-s-h: 88rpx;
   --size-input-h: 96rpx;
-  --size-date-chip-h: 72rpx;
+  --size-date-chip-h: 58rpx;
   --size-segmented-h: 80rpx;
   --size-tile: 88rpx;
   --size-avatar-l: 72rpx;

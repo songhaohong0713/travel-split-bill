@@ -41,9 +41,9 @@ test('editing one share marks the split as manual and restore returns to even',(
  assert.equal(p.data.splitAdjusted,false)
 })
 
-test('ended trips default to the last travel day and wait for a manual date before warning',()=>{
+test('ended trips default to the last travel day; the chips are the same three for every trip',()=>{
  assert.equal(form.defaultOccurredAt({start_date:'2026-11-05',end_date:'2026-11-09'},'2026-12-20'),'2026-11-09')
- assert.deepEqual(form.dateChips({start_date:'2026-11-05',end_date:'2026-11-09'},'2026-12-20').map(c=>c.label),['11/09','11/08','选日期'])
+ assert.deepEqual(form.dateChips({start_date:'2026-11-05',end_date:'2026-11-09'},'2026-12-20').map(c=>c.label),['今天','昨天','选日期'])
 })
 
 test('记一笔 markup no longer shows the old split switch or tinted preview',()=>{
@@ -52,7 +52,9 @@ test('记一笔 markup no longer shows the old split switch or tinted preview',(
  assert.doesNotMatch(wxml,/按商品<\/button>/)
  assert.doesNotMatch(wxml,/自定义<\/button>/)
  assert.match(wxml,/谁付的钱/)
- assert.match(wxml,/更多选项 · 商品明细/)
+ assert.doesNotMatch(wxml,/更多选项/)
+ assert.match(wxml,/商品明细/)
+ assert.match(wxml,/汇率与实际扣款/)
  assert.match(wxml,/恢复平分/)
  assert.doesNotMatch(wxml,/share-preview/)
 })

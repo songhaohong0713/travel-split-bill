@@ -45,7 +45,7 @@ test('out-of-range receipt date offers keep-receipt or today before saving',asyn
  const p=pageHarness({});p.refreshRate=async()=>{};p.setData({today:'2026-10-28',tripStartDate:'2026-10-26',tripEndDate:'2026-10-29'});
  let modals=0;global.wx.showModal=o=>{modals++;assert.equal(o.confirmText,'用今天');assert.equal(o.cancelText,'保留日期');assert.ok(o.cancelText.length<=4);o.success({confirm:false})};
  await p.applyCandidates([{merchant:'LAWSON',occurred_at:'2024-11-26'},{amount:'1287',currency:'JPY'}]);
- assert.equal(p.data.occurredAt,'2024-11-26');assert.match(p.data.dateWarning,/11\/26 不在行程内/);await p.confirmReceiptDate();assert.equal(modals,1);
+ assert.equal(p.data.occurredAt,'2024-11-26');assert.deepEqual(p.data.dateNote,{level:'plain',text:'11/26 在行程外，可以照常保存'});await p.confirmReceiptDate();assert.equal(modals,1);
  p.receiptDateAcknowledgement=null;global.wx.showModal=o=>o.success({confirm:true});await p.confirmReceiptDate();assert.equal(p.data.occurredAt,'2026-10-28');assert.equal(p.data.dateFromReceipt,false);
 });
 
@@ -93,7 +93,7 @@ test('new entry does not wait for the reference-rate network before displaying f
 });
 test('old receipt year requires explicit confirmation even without trip dates',async()=>{
  const p=pageHarness({});p.refreshRate=async()=>{};p.setData({today:'2026-10-30',tripStartDate:'',tripEndDate:''});let asked=0;
- global.wx.showModal=o=>{asked++;assert.match(o.content,/2024-11-26/);o.success({confirm:false})};await p.applyCandidates([{merchant:'旧小票',occurred_at:'2024-11-26'},{amount:'100',currency:'JPY'}]);assert.equal(asked,1);assert.match(p.data.dateWarning,/年份/);
+ global.wx.showModal=o=>{asked++;assert.match(o.content,/2024-11-26/);o.success({confirm:false})};await p.applyCandidates([{merchant:'旧小票',occurred_at:'2024-11-26'},{amount:'100',currency:'JPY'}]);assert.equal(asked,1);assert.equal(p.data.dateNote.level,'warn');assert.match(p.data.dateNote.text,/年份/);
 });
 
 test('failed FX request exposes its reason and can be retried without losing fields',async()=>{
@@ -226,10 +226,11 @@ const upcoming={id:'t',name:'深圳',default_currency:'CNY',start_date:'2027-01-
 const todays=(asked)=>async(date,from,to)=>{asked.push(date);return date>'2026-12-24'?{rate:'0.0422',provider:'frankfurter',effective_date:'2026-12-23',requested_date:date,rate_date:'2026-12-24'}:{rate:'0.05',provider:'frankfurter',effective_date:date,requested_date:date,rate_date:date}}
 const prepaidRecord=()=>({id:'e',revision:1,occurred_at:'2027-01-13',payload:{title:'机票',participants:['a','b'],settlement_currency:'CNY',expenses:[{expense_id:'bill',payer_id:'a',settlement_currency:'CNY',split_mode:'even',calculation_version:'v3',reference_rate:'0.0422',reference_rate_source:'prepaid:2026-12-24',items:[{item_id:'total',name:'机票',amount:{currency:'JPY',amount:'30000'},allocation:{a:'0.5',b:'0.5'}}],adjustments:[]}]}})
 
-test('a trip not yet started: the first day is the default, today\'s rate is used and the expense saves',async()=>{
+test('a trip not yet started: today is the default; dated on its first day, today\'s rate is used and the expense saves',async()=>{
  const asked=[];let saved;const p=pageHarness(tripApi({getExchangeRate:todays(asked),createExpense:async(t,d,payload)=>{saved={d,payload};return {occurred_at:d}}}));
  p.setData({today:'2026-12-24',dateTouched:false});await p.selectTrip(upcoming);p.setData({currency:'JPY'});await p.refreshRate();
- assert.equal(p.data.occurredAt,'2027-01-13');assert.equal(asked.at(-1),'2027-01-13');
+ assert.equal(p.data.occurredAt,'2026-12-24');assert.equal(p.data.prepay,false);
+ await p.changeDate('2027-01-13');assert.equal(asked.at(-1),'2027-01-13');
  assert.equal(p.data.referenceRate,'0.0422');assert.equal(p.data.rateStatus,'消费日未到，按今天（12月24日）参考汇率 0.0422');assert.equal(p.data.prepay,true);
  p.onField({currentTarget:{dataset:{field:'amount'}},detail:{value:'30000'}});await p.save();
  assert.equal(saved.d,'2027-01-13');assert.equal(saved.payload.expenses[0].reference_rate,'0.0422');assert.equal(saved.payload.expenses[0].reference_rate_source,'prepaid:2026-12-24');
@@ -259,7 +260,7 @@ test('editing a prepaid expense: another future day keeps the rate, a day that h
 
 test('an actual charge on a prepaid expense decides the amount, whatever day was quoted',async()=>{
  let saved;const p=pageHarness(tripApi({getExchangeRate:todays([]),createExpense:async(t,d,payload)=>{saved=payload;return {occurred_at:d}}}));
- p.setData({today:'2026-12-24',dateTouched:false});await p.selectTrip(upcoming);p.setData({currency:'JPY'});await p.refreshRate();
+ p.setData({today:'2026-12-24',dateTouched:false});await p.selectTrip(upcoming);p.setData({currency:'JPY'});await p.changeDate('2027-01-13');
  p.onField({currentTarget:{dataset:{field:'amount'}},detail:{value:'30000'}});p.onField({currentTarget:{dataset:{field:'actualPaymentAmount'}},detail:{value:'1290.55'}});
  assert.equal(p.data.prepay,true);await p.save();
  const bill=saved.expenses[0];assert.deepEqual(bill.actual_payment,{currency:'CNY',amount:'1290.55'});assert.equal(bill.reference_rate,undefined);assert.equal(bill.reference_rate_source,undefined);
@@ -268,7 +269,7 @@ test('an actual charge on a prepaid expense decides the amount, whatever day was
 test('the actual charge field is offered outside the extra options for a prepaid expense, and only once',()=>{
  const wxml=fs.readFileSync(path.join(__dirname,'../pages/expense/index.wxml'),'utf8'),use='<template is="actualPayment"';
  assert.equal(wxml.split('data-field="actualPaymentAmount"').length-1,1);assert.equal(wxml.split(use).length-1,2);
- const early=wxml.indexOf('wx:if="{{prepay}}"'),more=wxml.indexOf('<block wx:if="{{showMore}}">'),late=wxml.indexOf('<block wx:if="{{!prepay}}">'+use);
+ const early=wxml.indexOf('wx:if="{{prepay}}"'),more=wxml.indexOf('<view wx:if="{{showRate}}"'),late=wxml.indexOf('<block wx:if="{{!prepay}}">'+use);
  assert.ok(early>0&&early<more&&more<late);assert.ok(wxml.indexOf(use,early)<more);
 })
 
