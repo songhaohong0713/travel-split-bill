@@ -1,0 +1,19 @@
+@import "../../styles/round2.wxss";
+.detail{padding-bottom:calc(240rpx + env(safe-area-inset-bottom))}
+.small{font-size:var(--font-hint)}
+.merged{margin:-28rpx 8rpx 40rpx}
+.gone-text{margin-top:16rpx}
+.calc-row{padding:20rpx 0;border-bottom:1rpx solid var(--bg-subtle)}
+.calc-date{font-size:var(--font-body);font-weight:var(--weight-label)}
+.calc-amount{font-size:var(--font-body);font-weight:var(--weight-section);white-space:nowrap}
+.calc-amount.payable{color:var(--status-pending)}
+.calc-amount.receivable{color:var(--brand-green)}
+.calc-total{padding-top:24rpx}
+.calc-sentence{padding-top:24rpx;font-size:var(--font-body);font-weight:var(--weight-label);line-height:1.6}
+.rate-note{margin-top:24rpx}
+.copy-bill{background:none;color:var(--brand-green);font-size:var(--font-body);font-weight:var(--weight-label)}
+.copy-bill::after{border:0}
+.detail-actions{display:flex;gap:16rpx}
+.detail-button{flex:1;min-width:0;margin:0;padding:0 12rpx;height:108rpx;line-height:106rpx;border-radius:32rpx;font-size:var(--font-button);font-weight:var(--weight-section);background:var(--bg-surface);color:var(--text-primary);border:1rpx solid var(--border-divider);box-sizing:border-box;white-space:nowrap}
+.detail-button::after{border:0}
+.detail-button.dark{background:var(--text-primary);color:var(--bg-surface);border-color:var(--text-primary)}

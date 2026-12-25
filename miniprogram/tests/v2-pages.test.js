@@ -65,11 +65,13 @@ test('today cannot invoke payment; payer uses mark-paid and recipient confirms',
  const p=loadPage('day-bill',api);p.reload=async()=>{};p.setData({loading:false,tripId:'t',date:'2026-10-26',current:'me',labels:{me:'我',other:'小周'},day:{status:'recording'}});await p.confirmPayment();assert.equal(actions.length,0);
  p.setData({day:{status:'pending'}});await p.confirmPayment();assert.deepEqual(actions,['marked']);p.setData({current:'other'});await p.confirmPayment();assert.deepEqual(actions,['marked','confirmed']);
 });
-test('recipient copies complete bill and shares stable day route',()=>{
- const p=loadPage('day-bill',{});p.setData({tripId:'abc',date:'2026-10-26',name:'东京',title:'10月26日',expenseCount:3,original:'9,971 JPY',day:{status:'pending'},transfers:[{from:'小周',to:'我',fromNickname:'小周',toNickname:'鸡',amountText:'¥235.97'}]});p.copyBill({currentTarget:{dataset:{index:0}}});assert.match(p.calls[0],/东京 · 10月26日/);assert.match(p.calls[0],/小周 应付 鸡 ¥235.97/);assert.match(p.calls[0],/3 笔消费，共 9,971 JPY/);assert.match(p.calls[0],/我已付款/);assert.doesNotMatch(p.calls[0],/付给我|付给/);assert.match(p.onShareAppMessage().path,/tripId=abc&date=2026-10-26/);
-});
-test('recording days say the copied amount may still change',()=>{
- const p=loadPage('day-bill',{});p.setData({name:'测试',title:'12月20日 周日',expenseCount:1,original:'50,000 KRW',day:{status:'recording'},transfers:[{fromNickname:'鸡',toNickname:'驴',amountText:'¥124.55'}]});p.copyBill({currentTarget:{dataset:{index:0}}});assert.match(p.calls[0],/目前 鸡 应付 驴 ¥124.55/);assert.match(p.calls[0],/金额可能会变/);assert.doesNotMatch(p.calls[0],/我已付款/);
+test('the complete bill is copied from the transfer detail; the day bill keeps a stable share route',async()=>{
+ const transfer={currency:'CNY',amount:'235.97',from_participant_id:'other',to_participant_id:'me'};
+ const api={getLedger:async()=>({members:['me','other'],currency:'CNY',days:[{date:'2026-10-26',status:'pending',pending:[transfer],balances:[{currency:'CNY',participant_id:'me',amount:'235.97'},{currency:'CNY',participant_id:'other',amount:'-235.97'}],groups:[{currency:'CNY',paid_by_participant:{me:{amount:'471.94'}},responsibility_by_participant:{me:{amount:'235.97'},other:{amount:'235.97'}},net_by_participant:{me:{amount:'235.97'},other:{amount:'-235.97'}}}],carry_entries:[]}],payments:[],payer_marks:[]}),listExpenses:async()=>[1,2,3].map(n=>({id:'r'+n,occurred_at:'2026-10-26',payload:{settlement_currency:'CNY',expenses:[{payer_id:'me',items:[{amount:{currency:'JPY',amount:n===1?'9000':n===2?'900':'71'}}]}]}})),listTripMembers:async()=>[{id:'other',nickname:'小周'},{id:'me',nickname:'鸡',is_current:true}],listTrips:async()=>[{id:'abc',name:'东京'}],previewPayment:async()=>({dates:['2026-10-26'],token:'t',groups:[transfer]})};
+ const p=loadPage('transfer',api);await p.onLoad({tripId:'abc',dates:'2026-10-26',from:'other',to:'me',currency:'CNY'});
+ assert.equal(p.data.copyLabel,'复制账单，发给小周核对');p.copyBill();
+ assert.match(p.calls[0],/东京 · 10月26日/);assert.match(p.calls[0],/小周 应付 鸡 ¥235.97/);assert.match(p.calls[0],/3 笔消费，共 9,971 JPY/);assert.match(p.calls[0],/我已付款/);assert.doesNotMatch(p.calls[0],/付给我|付给/);
+ const bill=loadPage('day-bill',{});bill.setData({tripId:'abc',date:'2026-10-26',name:'东京',title:'10月26日'});assert.match(bill.onShareAppMessage().path,/tripId=abc&date=2026-10-26/);assert.equal(typeof bill.copyBill,'undefined');
 });
 test('day reload presents payer marking without settling and puts me first',async()=>{
  const transfer={currency:'CNY',amount:'20.00',from_participant_id:'me',to_participant_id:'other'};

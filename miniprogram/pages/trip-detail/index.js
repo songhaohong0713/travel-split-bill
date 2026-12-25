@@ -28,7 +28,44 @@ function tripOngoing(trip, now=ui.today()){
   if(trip.start_date)return trip.start_date<=now
   return true
 }
-function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError,days}){
+// "12/19、12/20 两天合并计算"; more than three days are given as a range.
+function mergedDays(dates){
+  const days=dates.slice().sort(),short=days.map(d=>d.slice(5).replace('-','/'))
+  if(days.length<2)return ''
+  return days.length>3?`${short[0]}–${short[days.length-1]} 共 ${days.length} 天合并计算`:`${short.join('、')} ${days.length===2?'两':days.length+' '}天合并计算`
+}
+// When the days still being recorded can be settled: the earliest of them.
+function settleNote(days,trip,today){
+  const recording=(days || []).filter(d=>d.status==='recording').map(d=>d.date).sort()
+  if(!recording.length)return ''
+  const when=paymentStatus.settleDay(recording[0],{today,trip})
+  return when.afterTrip?'旅行结束后':paymentStatus.settleDayText(when)
+}
+// What the viewer would pay or receive right now on days that cannot be settled yet.
+function openNow(days,currentId,labels){
+  const sums={}
+  for(const day of (days || []).filter(d=>d.status==='recording'))for(const p of day.pending || []){
+    if(!(Number(p.amount)>0) || (p.from_participant_id!==currentId && p.to_participant_id!==currentId))continue
+    const key=[p.currency,p.from_participant_id,p.to_participant_id].join(':')
+    ;(sums[key] ||= {...p,amounts:[]}).amounts.push(p.amount)
+  }
+  return Object.values(sums).map(p=>({key:[p.currency,p.from_participant_id,p.to_participant_id].join(':'),direction:p.to_participant_id===currentId?`目前${labels[p.from_participant_id] || '同行人'}应付你`:`目前你应付${labels[p.to_participant_id] || '同行人'}`,amountText:money.formatMoney(p.currency,money.sum(p.amounts,p.currency))}))
+}
+// One day's own balance for the viewer: several transfers one way are summed.
+function dayBalance(pending,currentId,describe){
+  const parts=[]
+  for(const side of ['to_participant_id','from_participant_id']){
+    const rows=pending.filter(p=>p[side]===currentId)
+    if(rows.length===1)parts.push(`${describe(rows[0])} ${money.formatMoney(rows[0].currency,rows[0].amount)}`)
+    else if(rows.length>1){
+      const byCurrency={}
+      for(const p of rows)(byCurrency[p.currency] ||= []).push(p.amount)
+      parts.push((side==='to_participant_id'?'待收 ':'待付 ')+Object.entries(byCurrency).map(([c,amounts])=>money.formatMoney(c,money.sum(amounts,c))).join(' + '))
+    }
+  }
+  return parts.join(' / ')
+}
+function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError,days,today=ui.today()}){
   if(heroState==='unavailable')return {heroTitle:'待核对',heroSubtitle:compatibilityError || ''}
   if(heroState==='invalid')return {heroTitle:'需补全',heroSubtitle:'请打开对应日期修正消费'}
   if(heroState==='empty')return {heroTitle:'还没有消费',heroSubtitle:'记下第一笔消费后自动生成日账单'}
@@ -38,14 +75,17 @@ function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError,
     const recordingDays=(days || []).filter(d=>d.status==='recording')
     const earlier=(days || []).filter(d=>d.status!=='recording')
     const earlierSettled=earlier.length>0 && earlier.every(d=>d.status==='settled')
-    if(!earlier.length)return {heroTitle:'记录中',heroSubtitle:'今天的账明天可以结清'}
-    if(recordingDays.length && earlierSettled)return {heroTitle:'之前的都结清了',heroSubtitle:'今天的账明天可以结清'}
-    if(earlierSettled && !recordingDays.length)return {heroTitle:'都结清了',heroSubtitle:'今天的账明天可以结清'}
-    return {heroTitle:'记录中',heroSubtitle:'今天的账明天可以结清'}
+    // 「今天的账」 only when something was spent today.
+    const when=settleNote(days,trip,today)
+    const next=recordingDays.some(d=>d.date===today)?'今天的账明天可以结清':when?when+'可以结清':''
+    if(!earlier.length)return {heroTitle:'记录中',heroSubtitle:next}
+    if(recordingDays.length && earlierSettled)return {heroTitle:'之前的都结清了',heroSubtitle:next}
+    if(earlierSettled && !recordingDays.length)return {heroTitle:'都结清了',heroSubtitle:next}
+    return {heroTitle:'记录中',heroSubtitle:next}
   }
   return {heroTitle:'都结清了',heroSubtitle:finishedSubtitle(payments,currentId)}
 }
-const {memberLabelMap}=require('../../services/member-labels')
+const {memberLabelMap,tripMemberChoices}=require('../../services/member-labels')
 const paymentStatus=require('../../services/payment-status')
 const MAX_MEMBERS=6
 Page({
@@ -81,13 +121,16 @@ Page({
         // The tag follows this day's own balance; a transfer across days can point the other way.
         const status=paymentStatus.dayStatus({...day,pending:open},{currentId:current,names,marks:ledger.payer_marks,trip})
         const statusLabel=status.label,statusTone=status.tone
-        return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel,statusTone,balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
+        return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel,statusTone,balanceText:pending.length?dayBalance(pending,current,describe):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
       })
       const card=ui.tripCard(trip,{day_count:days.length})
       const compatibilityError=ledger.compatibilityError || ledger.summary_error || ''
       const heroState=ledger.compatibilityError?'unavailable':ledger.summary_incomplete || ledger.summary_error?'invalid':!records.length?'empty':days.some(d=>d.status==='recording')?'recording':'settled'
+      const pendingDates=days.filter(d=>d.status==='pending').map(d=>d.date)
+      const nowRows=summary.length || ledger.compatibilityError?[]:openNow(days,current,labels)
+      const when=settleNote(days,trip,ui.today())
       const hero=heroCopy({heroState,trip,cadence:trip.settlement_cadence || 'daily',payments:ledger.payments,currentId:current,compatibilityError,days})
-      this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?'我和'+members.filter(m=>!m.is_current).map(m=>labels[m.id]).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',savedStartDate:trip.start_date || '',savedEndDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError,heroState,heroTitle:hero.heroTitle,heroSubtitle:hero.heroSubtitle,pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete,tripOngoing:tripOngoing(trip)})
+      this.setData({name:trip.name,currency:trip.default_currency,isOwner:trip.is_owner,memberCount:members.length,subtitle:[trip.start_date ? trip.start_date.slice(5).replace('-','/')+(trip.end_date?'–'+trip.end_date.slice(5).replace('-','/'):''):'', members.length>1?tripMemberChoices(members).map(m=>m.label).join('、'):'只有你一人'].filter(Boolean).join(' · '),expenseCount:totals.count,originalTotal:totals.original,settlementTotal:totals.settlement,startDate:trip.start_date || '',endDate:trip.end_date || '',savedStartDate:trip.start_date || '',savedEndDate:trip.end_date || '',days,dayCount:days.length,summary,hasSummary:summary.length>0 && !ledger.compatibilityError,compatibilityError,heroState,heroTitle:hero.heroTitle,heroSubtitle:hero.heroSubtitle,mergedNote:mergedDays(pendingDates) || (pendingDates.length?pendingDates[0].slice(5).replace('-','/')+' 的账单':''),nowRows,nowNote:nowRows.length && when?when+'可以结清，之前金额可能会变':'',pendingDays:days.filter(d=>d.status==='pending').length,loading:false,summaryIncomplete:ledger.summary_incomplete,tripOngoing:tripOngoing(trip)})
       this.loaded=true
     }catch(e){this.setData({loading:false,error:e.message || '账单暂时无法加载，请重试',})}
   },

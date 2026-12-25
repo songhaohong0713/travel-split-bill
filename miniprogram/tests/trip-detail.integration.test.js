@@ -19,7 +19,7 @@ test('the invite entry stays until the trip is full at six; the automatic guide 
   await p.onLoad({tripId:'t',inviteGuide:'1'})
   assert.equal(p.data.inviteOpen,false)
   assert.equal(p.data.memberCount,2)
-  assert.match(p.data.subtitle,/我和同行人/)
+  assert.match(p.data.subtitle,/我、同行人/)
   await p.prepareInvite()
   assert.equal(calls,1)
   a.listTripMembers=async()=>['a','b','c','d','e','f'].map((id,i)=>({id,is_current:i===0}))
@@ -124,7 +124,7 @@ test('recording day later than the phone date still uses ledger status',async()=
  const tomorrow=isoDay(1),yesterday=isoDay(-1);
  const p=page(ongoingTripApi({days:[{date:tomorrow,status:'recording',count:1,pending:[]},{date:yesterday,status:'settled',count:1,pending:[]}],records:[{id:'r1',occurred_at:yesterday,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'10'}}]}]}},{id:'r2',occurred_at:tomorrow,payload:{settlement_currency:'CNY',expenses:[{payer_id:'a',items:[{amount:{currency:'CNY',amount:'8'}}]}]}}]}));
  await p.onLoad({tripId:'t'});
- assert.equal(p.data.heroTitle,'之前的都结清了');assert.notEqual(p.data.heroTitle,'都结清了');assert.equal(p.data.heroSubtitle,'今天的账明天可以结清');
+ assert.equal(p.data.heroTitle,'之前的都结清了');assert.notEqual(p.data.heroTitle,'都结清了');assert.match(p.data.heroSubtitle,/可以结清$/);assert.doesNotMatch(p.data.heroSubtitle,/今天的账/);
 });
 
 test('create page and settings sheet drop the old invite card and extra hints',()=>{
@@ -139,7 +139,7 @@ test('create page and settings sheet drop the old invite card and extra hints',(
  const home=fs.readFileSync(path.join(__dirname,'../pages/trips/index.wxss'),'utf8');
  assert.match(home,/padding-bottom:calc\(280rpx/);
  const bill=fs.readFileSync(path.join(__dirname,'../pages/day-bill/index.wxml'),'utf8');
- assert.match(bill,/应付/);assert.match(bill,/已隐藏 \{\{hiddenMineCount\}\} 笔与你无关的转账/);
+ assert.match(bill,/其他人之间/);assert.doesNotMatch(bill,/只看与我有关|hiddenMineCount/);
  assert.doesNotMatch(bill,/这段旅行还没有设置时区/);
 });
 

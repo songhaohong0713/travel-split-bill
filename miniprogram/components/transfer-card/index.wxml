@@ -1,0 +1,12 @@
+<view wx:if="{{card}}" class="tcard {{card.status === 'settled' ? 'done' : ''}}">
+  <view class="trow"><text class="thead">{{card.heading}}</text><text class="tbadge {{card.badge.tone}}">{{card.badge.label}}</text></view>
+  <view class="trow tmain">
+    <view class="tpeople"><block wx:if="{{card.from}}"><text class="tavatar" style="background:{{card.from.color}}">{{card.from.initial}}</text><text class="tarrow">→</text></block><text class="tavatar" style="background:{{card.to.color}}">{{card.to.initial}}</text></view>
+    <text class="tamount {{card.amountTone}}">{{card.amountText}}</text>
+  </view>
+  <view class="trow">
+    <text class="tline">{{card.line}}</text>
+    <view class="tlinks"><text wx:if="{{card.revocable}}" class="tlink" bindtap="revoke">撤销</text><text wx:if="{{card.revokeMark}}" class="tlink" bindtap="revokeMark">撤销标记</text><text wx:if="{{link && card.detail}}" class="tmore" bindtap="open">详情 ›</text></view>
+  </view>
+  <view wx:if="{{buttons && card.actions.length}}" class="tactions"><block wx:for="{{card.actions}}" wx:key="kind"><button wx:if="{{item.kind === 'remind'}}" class="tbutton" open-type="share">{{item.label}}</button><button wx:else class="tbutton {{item.primary ? 'primary' : ''}}" data-kind="{{item.kind}}" loading="{{busy && acting === item.kind}}" disabled="{{busy}}" bindtap="act">{{item.label}}</button></block></view>
+</view>

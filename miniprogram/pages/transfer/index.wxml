@@ -1,0 +1,22 @@
+<view class="screen detail">
+ <text wx:if="{{loading && !card}}" class="muted block">正在加载…</text>
+ <view wx:if="{{error}}" class="error-block"><text class="error">{{error}}</text><button wx:if="{{!card}}" class="secondary" bindtap="reload">重试</button></view>
+ <view wx:if="{{gone}}" class="card"><text class="section-title block">账单有变化，请返回刷新</text><text class="muted block gone-text">这笔转账的金额或状态已经变了。</text></view>
+ <block wx:if="{{card}}">
+  <transfer-card card="{{card}}" link="{{false}}" buttons="{{false}}" bind:revoke="revoke" bind:revokemark="revokeMark" />
+  <text wx:if="{{merged}}" class="muted small block merged">{{merged}}</text>
+  <view class="card">
+   <text class="section-title block">怎么算的</text>
+   <view wx:for="{{lines}}" wx:key="date" class="calc-row">
+    <view class="row"><text class="calc-date">{{item.title}}</text><text class="calc-amount {{item.tone}}">{{item.amountText}}</text></view>
+    <text wx:if="{{item.detail}}" class="muted small block">{{item.detail}}</text>
+    <text wx:for="{{item.notes}}" wx:for-item="note" wx:key="*this" class="muted small block">{{note}}</text>
+   </view>
+   <view wx:if="{{totalLabel}}" class="row calc-total"><text class="calc-date">{{totalLabel}}</text><text class="calc-amount {{totalTone}}">{{totalText}}</text></view>
+   <text wx:if="{{sentence}}" class="calc-sentence block">{{sentence}}</text>
+  </view>
+  <view wx:if="{{rateNote}}" class="card"><text class="section-title block">汇率</text><text class="muted small block rate-note">{{rateNote}}</text></view>
+  <button wx:if="{{copyLabel}}" class="copy-bill" bindtap="copyBill">{{copyLabel}}</button>
+ </block>
+ <view wx:if="{{card && actions.length}}" class="bottom-bar"><view class="detail-actions"><block wx:for="{{actions}}" wx:key="kind"><button wx:if="{{item.kind === 'remind'}}" class="detail-button" open-type="share">{{item.label}}</button><button wx:else class="detail-button {{item.primary ? 'dark' : ''}}" data-kind="{{item.kind}}" loading="{{busy && actingKind === item.kind}}" disabled="{{busy}}" bindtap="act">{{item.label}}</button></block></view></view>
+</view>

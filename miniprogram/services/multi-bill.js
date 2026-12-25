@@ -22,16 +22,18 @@ function people(members, currentId) {
     const id = String(m.id)
     const current = id === String(currentId)
     const nickname = String(m.nickname || '').trim()
-    const name = current ? '我' : nickname || '成员' + (others.indexOf(m) + 1)
+    // Cards, lists and avatars show the nickname of this trip. Only a viewer
+    // who has none yet reads 「我」.
+    const name = current ? nickname || '我' : nickname || '成员' + (others.indexOf(m) + 1)
     byId[id] = {
       id,
       current,
       placeholder: !!m.is_placeholder,
       name,
       nickname: nickname || '同行人',
-      // "你 → 小林" in sentences, "我" in the avatar.
+      // 「你」 is kept for sentences: "小林应还你".
       speak: current ? '你' : name,
-      initial: current ? '我' : Array.from(name)[0],
+      initial: Array.from(name)[0],
       color: current ? '#2F5D4E' : colorForMember(id),
     }
   }
@@ -61,8 +63,51 @@ function sameTransfer(row, item) {
   return row.currency === item.currency && row.from_participant_id === item.from_participant_id && row.to_participant_id === item.to_participant_id
 }
 
+// 12/19, or 12/19–12/20 for a transfer across several days.
+function spanText(dates) {
+  const days = Array.from(new Set(dates || [])).filter(Boolean).sort()
+  if (!days.length) return ''
+  return days.length === 1 ? shortDate(days[0]) : `${shortDate(days[0])}–${shortDate(days[days.length - 1])}`
+}
+
+// What the transfer card shows on top of the row: whose side the viewer is on,
+// the status tag, the line under the avatars and at most two buttons.
+function withCard(view, { payments, marks, now }) {
+  const { from, to } = view
+  const role = view.offset ? 'offset' : from.current ? 'pay' : to.current ? 'receive' : 'other'
+  const L = paymentStatus.LABELS
+  view.role = role
+  view.heading = role === 'pay' ? '你要付' : role === 'receive' ? '你要收' : role === 'offset' ? '互相抵消' : `${from.name} 付给 ${to.name}`
+  view.amountTone = role === 'pay' ? 'payable' : role === 'receive' ? 'receivable' : 'plain'
+  view.line = spanText(view.dates)
+  if (view.status === 'settled') {
+    view.badge = { label: view.offset ? '已抵消' : L.settled, tone: 'settled' }
+    view.line = view.note
+    view.brief = view.badge.label
+    if (role === 'pay') view.heading = '你已付'
+    if (role === 'receive') view.heading = '你已收'
+  } else if (view.status === 'marked') {
+    const mark = (marks || []).find((m) => m.id === view.markId) || {}
+    const when = timeLabel(mark.marked_at, now)
+    view.badge = role === 'receive' ? { label: L.marked, tone: 'receivable' } : role === 'pay' ? { label: view.statusLabel, tone: 'waiting' } : { label: L.other, tone: 'waiting' }
+    view.line = role === 'receive' ? `${from.name} 说${when} 已付款` : role === 'pay' ? `${when} 已标记付款` : view.line
+    view.brief = `等${to.name}确认`
+  } else {
+    view.badge = role === 'pay' ? { label: L.payable, tone: 'payable' } : role === 'receive' ? { label: L.receivable, tone: 'receivable' } : { label: L.other, tone: 'waiting' }
+    view.brief = role === 'other' ? `等${from.name}付款` : view.badge.label
+    if (role === 'offset') view.line = view.subtitle
+  }
+  // A transfer that settles nothing by itself has no calculation to open.
+  view.detail = !view.offset
+  return view
+}
+
 // One transfer as the 04d states describe it, seen from the current member.
-function transferRow(row, { who, current, payments, marks, now }) {
+function transferRow(row, context) {
+  return withCard(describeTransfer(row, context), context)
+}
+
+function describeTransfer(row, { who, current, payments, marks, now }) {
   const from = row.from_participant_id ? who(row.from_participant_id) : null
   const to = who(row.to_participant_id)
   const mine = (from && from.current) || to.current
@@ -87,7 +132,7 @@ function transferRow(row, { who, current, payments, marks, now }) {
     noteTone: 'green',
     raw: row,
   }
-  view.title = view.offset ? `${to.speak} · 互相抵消` : `${from.speak} → ${to.speak}`
+  view.title = view.offset ? `${to.name} · 互相抵消` : `${from.name} → ${to.name}`
   if (row.status === 'settled') {
     const payment = (payments || []).find((p) => p.id === row.payment_id) || {}
     const actor = who(payment.created_by || '')
@@ -135,19 +180,18 @@ function transferRow(row, { who, current, payments, marks, now }) {
   if (from.current) {
     view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : paymentStatus.LABELS.payable
     view.statusLabel = paymentStatus.LABELS.payable
-    view.actions = [{ kind: 'copyBill', label: '复制账单' }, { kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
+    view.actions = [{ kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
   } else if (to.current) {
     view.subtitle = from.placeholder ? '占位成员' : paymentStatus.LABELS.receivable
     view.statusLabel = from.placeholder ? '占位成员' : paymentStatus.LABELS.receivable
     view.actions = from.placeholder
-      ? [{ kind: 'copyBill', label: '复制账单' }, { kind: 'receivedFromPlaceholder', label: '标记已收' }]
-      : [{ kind: 'copyBill', label: '复制账单' }, { kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
+      ? [{ kind: 'receivedFromPlaceholder', label: '标记已收', primary: true }]
+      : [{ kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
   } else if (bothPlaceholders) {
     view.subtitle = '双方都是占位成员 · 任何人可代为结清'
-    view.actions = [{ kind: 'copyBill', label: '复制账单' }, { kind: 'settleForPlaceholders', label: '代为结清' }]
+    view.actions = [{ kind: 'settleForPlaceholders', label: '代为结清' }]
   } else {
     view.subtitle = `等${from.name}付款`
-    view.actions = [{ kind: 'copyBill', label: '复制账单' }]
   }
   return view
 }
@@ -212,7 +256,7 @@ function expenseRows(records, ledger, who, labels) {
     return {
       id: record.id,
       title: view.title,
-      meta: [shares.length ? `${shares.length} 人${even ? '平分' : '分摊'}` : '', by ? (by.current ? '我付' : `${by.name} 付`) : ''].filter(Boolean).join(' · '),
+      meta: [shares.length ? `${shares.length} 人${even ? '平分' : '分摊'}` : '', by ? `${by.name} 付` : ''].filter(Boolean).join(' · '),
       originalText: view.originalText,
       settlementText: view.settlementText && view.settlementText !== view.originalText ? view.settlementText.replace(/^(≈\s*)?/, '≈ ') : '',
     }
@@ -247,24 +291,6 @@ function dayView({ ledger, members, currentId, date, records, trip, now = new Da
     unmatched: status === 'pending' && !open && (day.balances || []).length > 0,
     footnote: `按每笔消费的参考汇率折算成${unitLabel(ledger.currency) === '人民币' ? '人民币' : ledger.currency}。付款方标记已付款，收款方确认后结清。`,
   }
-}
-
-function onlyMine(rows, on) {
-  return on ? rows.filter((r) => r.mine) : rows
-}
-
-function onlyMineSplits(splits, currentId, on) {
-  if (!on) return splits
-  const me = String(currentId || '')
-  return (splits || []).map((group) => ({ ...group, members: (group.members || []).filter((m) => String(m.id) === me) }))
-}
-
-function hiddenMineCount(rows) {
-  return (rows || []).filter((r) => !r.mine).length
-}
-
-function mineFilterNeeded(rows) {
-  return hiddenMineCount(rows) > 0
 }
 
 function carryDayLabel(value) {
@@ -349,4 +375,4 @@ function copyMultiBillText({ tripName, title, dates, fromName, toName, amountTex
   return recording ? `${head}\n${line}\n${detail}` : `${head}\n${line}\n${detail}\n付完请在驴行迹里点「我已付款」`
 }
 
-module.exports = { people, colorForMember, transferRow, confirmation, splitRows, dayView, onlyMine, onlyMineSplits, hiddenMineCount, mineFilterNeeded, copyBillText, copyMultiBillText, dateRangeTitle, sameTransfer, PALETTE }
+module.exports = { expenseRows, spanText, timeLabel, shortDate, unknown, people, colorForMember, transferRow, confirmation, splitRows, dayView, copyBillText, copyMultiBillText, dateRangeTitle, sameTransfer, PALETTE }
