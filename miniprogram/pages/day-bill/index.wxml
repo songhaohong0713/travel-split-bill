@@ -11,7 +11,7 @@
    <view class="card others-card">
     <view wx:for="{{otherRows}}" wx:key="key" class="other-block">
      <view class="other-row" data-index="{{item.index}}" bindtap="openTransfer">
-      <view class="other-people"><text class="other-avatar" style="background:{{item.from.color}}">{{item.from.initial}}</text><text class="muted">→</text><text class="other-avatar" style="background:{{item.to.color}}">{{item.to.initial}}</text></view>
+      <view class="other-people"><view class="other-person"><text class="other-avatar" style="background:{{item.from.color}}">{{item.from.initial}}</text><text wx:if="{{item.showNames}}" class="other-name">{{item.from.name}}</text></view><text class="muted other-arrow">→</text><view class="other-person"><text class="other-avatar" style="background:{{item.to.color}}">{{item.to.initial}}</text><text wx:if="{{item.showNames}}" class="other-name">{{item.to.name}}</text></view></view>
       <view class="other-side"><text class="muted small">{{item.brief}}</text><text class="other-amount">{{item.amountText}} ›</text></view>
      </view>
      <view wx:if="{{item.revocable || item.actions.length}}" class="other-more"><text class="muted small other-note">{{item.status === 'settled' ? item.note : item.subtitle}}</text><text wx:if="{{item.revocable}}" class="mlink" data-id="{{item.paymentId}}" bindtap="revoke">撤销</text><button wx:for="{{item.actions}}" wx:for-item="action" wx:for-index="actionIndex" wx:key="kind" class="pill" data-index="{{item.index}}" data-kind="{{action.kind}}" loading="{{busy && actingIndex === item.index && actingKind === action.kind}}" disabled="{{busy}}" bindtap="act">{{action.label}}</button></view>

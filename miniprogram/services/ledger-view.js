@@ -107,12 +107,22 @@ async function createTrip(){
       try { trips=await api.listTrips() } catch(e) { trips=require('./offline-trips').listCachedTrips() }
       if(trips.some(t=>t.name.trim()===name) && !await ui.confirm('已有同名旅行，仍要创建吗？','同名旅行'))return
       const trip=this.createdTrip || await api.createTrip(name,this.data.currency,this.createRequestId || (this.createRequestId='xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return(c==='x'?n:(n&3)|8).toString(16)})),...(extra?[extra]:[]))
+      // From here on the trip exists: nothing below may create it again.
+      this.createdTrip=trip
       let dateFailed=false
       if(!extra && (this.data.startDate || this.data.endDate)){
         try{await api.updateTripDates(trip.id,{start_date:this.data.startDate || null,end_date:this.data.endDate || null})}
         catch(e){dateFailed=true}
       }
-      this.createdTrip=trip;wx.redirectTo({url:ui.tripUrl({...trip,name,is_owner:true},'&inviteGuide=1'+(dateFailed?'&dateFailed=1':''))})
+      // The nickname is saved after the trip. A failure, or a trip made
+      // offline, only leaves a hint: the trip is still opened.
+      const nickname=String(this.data.nickname || '').trim()
+      let nicknameFailed=false
+      if(nickname){
+        if(require('./offline-trips').isLocalTrip(trip.id))nicknameFailed=true
+        else try{await api.updateTripNickname(trip.id,nickname)}catch(e){nicknameFailed=true}
+      }
+      wx.redirectTo({url:ui.tripUrl({...trip,name,is_owner:true},'&inviteGuide=1'+(dateFailed?'&dateFailed=1':'')+(nicknameFailed?'&nicknameFailed=1':''))})
     }catch(e){this.setData({error:e.message || '创建失败，请重试'})}
     finally{this.setData({creating:false})}
   }

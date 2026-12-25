@@ -34,6 +34,8 @@ function people(members, currentId) {
       // 「你」 is kept for sentences: "小林应还你".
       speak: current ? '你' : name,
       initial: Array.from(name)[0],
+      // A longer name is written out under the avatar.
+      long: Array.from(name).length > 1,
       color: current ? '#2F5D4E' : colorForMember(id),
     }
   }
@@ -97,6 +99,7 @@ function withCard(view, { payments, marks, now }) {
     view.brief = role === 'other' ? `等${from.name}付款` : view.badge.label
     if (role === 'offset') view.line = view.subtitle
   }
+  view.showNames = !!((from && from.long) || to.long)
   // A transfer that settles nothing by itself has no calculation to open.
   view.detail = !view.offset
   return view

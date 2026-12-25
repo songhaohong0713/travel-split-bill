@@ -11,6 +11,7 @@ page {
   --brand-green: #2F5D4E;
   --brand-green-subtle: #E8EFEB;
   --brand-green-border: #C9DCD3;
+  --brand-green-selected: #9DBDB0;
   --status-pending: #8A5208;
   --status-pending-bg: #FBEBD3;
   --status-danger: #A3442E;

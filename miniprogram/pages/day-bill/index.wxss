@@ -37,8 +37,11 @@
 .others-card{padding-top:0;padding-bottom:0}
 .other-block+.other-block{border-top:1rpx solid var(--bg-subtle)}
 .other-row{display:flex;align-items:center;justify-content:space-between;gap:16rpx;min-height:104rpx;font-size:var(--font-body)}
-.other-people{display:flex;align-items:center;gap:16rpx;flex-shrink:0}
-.other-avatar{width:56rpx;height:56rpx;line-height:56rpx;border-radius:50%;color:#fff;text-align:center;font-size:var(--font-hint);font-weight:var(--weight-section)}
+.other-people{display:flex;align-items:flex-start;gap:8rpx;flex-shrink:0;padding:20rpx 0}
+.other-person{display:flex;flex-direction:column;align-items:center;width:76rpx}
+.other-name{display:block;width:76rpx;margin-top:4rpx;text-align:center;font-size:20rpx;line-height:1.4;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.other-arrow{line-height:56rpx}
+.other-avatar{display:block;width:56rpx;height:56rpx;line-height:56rpx;border-radius:50%;color:#fff;text-align:center;font-size:var(--font-hint);font-weight:var(--weight-section)}
 .other-side{display:flex;align-items:center;gap:20rpx;min-width:0}
 .other-amount{font-weight:var(--weight-label);white-space:nowrap}
 .other-more{display:flex;align-items:center;justify-content:flex-end;gap:16rpx;padding-bottom:24rpx}

@@ -19,7 +19,7 @@ function loadApi(calls, wxOverrides = {}) {
 function loadInvitePage(api, wx = {}) {
   const source = fs.readFileSync(path.join(__dirname, "..", "pages", "trip-invite", "index.js"), "utf8")
   let definition
-  vm.runInNewContext(source, { Page(value) { definition = value }, require() { return api }, wx, Promise, module: { exports: {} } })
+  vm.runInNewContext(source, { Page(value) { definition = value }, require(name) { return name.endsWith("/member-labels") ? require("../services/member-labels") : api }, wx, Promise, module: { exports: {} } })
   return { ...definition, data: { ...definition.data }, setData(value) { this.data = { ...this.data, ...value } } }
 }
 

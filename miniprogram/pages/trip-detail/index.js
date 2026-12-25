@@ -85,7 +85,7 @@ function heroCopy({heroState,trip,cadence,payments,currentId,compatibilityError,
   }
   return {heroTitle:'都结清了',heroSubtitle:finishedSubtitle(payments,currentId)}
 }
-const {memberLabelMap,tripMemberChoices}=require('../../services/member-labels')
+const {memberLabelMap,tripMemberChoices,NICKNAME_NOT_SAVED}=require('../../services/member-labels')
 const paymentStatus=require('../../services/payment-status')
 const MAX_MEMBERS=6
 Page({
@@ -93,7 +93,8 @@ Page({
   async onLoad(q){
     this.setData({tripId:q.tripId,name:decodeURIComponent(q.name || ''),currency:q.currency || 'CNY'})
     await this.reload()
-    if(q.dateFailed)wx.showToast({title:'旅行已创建，日期未保存，可在菜单补填',icon:'none'})
+    if(q.dateFailed)wx.showToast({title:q.nicknameFailed?'旅行已创建，日期和昵称没有保存，可在管理里修改':'旅行已创建，日期未保存，可在菜单补填',icon:'none'})
+    else if(q.nicknameFailed)wx.showToast({title:NICKNAME_NOT_SAVED,icon:'none'})
     if(q.inviteGuide==='1' && !(wx.getStorageSync && wx.getStorageSync('invite-dismissed:'+this.data.tripId)) && this.data.isOwner && this.data.memberCount<2)await this.prepareInvite()
   },
   onShow(){if(this.loaded)return this.reload()},
@@ -105,7 +106,7 @@ Page({
       if(!trip)throw {message:'旅行不存在或你尚未加入'}
       for(const record of records)record.ledger_summary=(ledger.expense_summaries || []).find(x=>x.id===record.id)
       const nickname=(members.find(m=>m.is_current) || {}).nickname || ''
-      this.setData({timezoneOffset:trip.timezone_offset_minutes,timezoneNeedsSetup:trip.timezone_offset_minutes==null,timezoneLabels:timezoneOptions.map(t=>t.label),timezoneLabel:timezoneLabel(trip.timezone_offset_minutes),memberRows:members.map(m=>({...m,label:m.is_current?'我':m.nickname || '同行人',role:m.is_placeholder?'占位成员':m.is_owner?'创建者':'成员',removable:!!m.is_placeholder})),canAddMember:members.length<MAX_MEMBERS && !offline.isLocalTrip(this.data.tripId),cadence:trip.settlement_cadence || 'daily',savedCadence:trip.settlement_cadence || 'daily',nickname,savedNickname:nickname,draftName:trip.name});const labels=memberLabelMap(members)
+      this.setData({timezoneOffset:trip.timezone_offset_minutes,timezoneNeedsSetup:trip.timezone_offset_minutes==null,timezoneLabels:timezoneOptions.map(t=>t.label),timezoneLabel:timezoneLabel(trip.timezone_offset_minutes),memberRows:members.map(m=>({...m,label:m.is_current?(String(m.nickname || '').trim()?String(m.nickname).trim()+' · 我':'我'):m.nickname || '同行人',role:m.is_placeholder?'占位成员':m.is_owner?'创建者':'成员',removable:!!m.is_placeholder})),canAddMember:members.length<MAX_MEMBERS && !offline.isLocalTrip(this.data.tripId),cadence:trip.settlement_cadence || 'daily',savedCadence:trip.settlement_cadence || 'daily',nickname,savedNickname:nickname,draftName:trip.name});const labels=memberLabelMap(members)
       const current=(members.find(m=>m.is_current) || {}).id
       const describe=p=>p.to_participant_id===current ? (labels[p.from_participant_id] || '同行人')+'待付你' : '你待付'+(labels[p.to_participant_id] || '同行人')
       // With three or more members some transfers are between others.

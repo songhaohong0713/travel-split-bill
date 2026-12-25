@@ -17,7 +17,7 @@
 .delete-trip{margin-top:var(--space-section);border-top:1rpx solid var(--border-divider);padding-top:24rpx}
 .cadence{display:flex;gap:16rpx;align-items:stretch}
 .cadence-option{flex:1;border:2rpx solid var(--border-divider);border-radius:20rpx;padding:20rpx 24rpx}
-.cadence-option.on{border-color:var(--brand-green);background:var(--brand-green-subtle)}
+.cadence-option.on{border-color:var(--brand-green-selected);background:var(--brand-green-subtle)}
 .cadence-option.locked{opacity:.7}
 .cadence-name{font-weight:var(--weight-section);margin-bottom:var(--space-value-hint)}
 .member-row{padding:12rpx 0}

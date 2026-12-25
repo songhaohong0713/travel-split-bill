@@ -1,7 +1,7 @@
 <view wx:if="{{card}}" class="tcard {{card.status === 'settled' ? 'done' : ''}}">
   <view class="trow"><text class="thead">{{card.heading}}</text><text class="tbadge {{card.badge.tone}}">{{card.badge.label}}</text></view>
   <view class="trow tmain">
-    <view class="tpeople"><block wx:if="{{card.from}}"><text class="tavatar" style="background:{{card.from.color}}">{{card.from.initial}}</text><text class="tarrow">→</text></block><text class="tavatar" style="background:{{card.to.color}}">{{card.to.initial}}</text></view>
+    <view class="tpeople"><block wx:if="{{card.from}}"><view class="tperson"><text class="tavatar" style="background:{{card.from.color}}">{{card.from.initial}}</text><text wx:if="{{card.showNames}}" class="tname">{{card.from.name}}</text></view><text class="tarrow {{card.showNames ? 'named' : ''}}">→</text></block><view class="tperson"><text class="tavatar" style="background:{{card.to.color}}">{{card.to.initial}}</text><text wx:if="{{card.showNames}}" class="tname">{{card.to.name}}</text></view></view>
     <text class="tamount {{card.amountTone}}">{{card.amountText}}</text>
   </view>
   <view class="trow">
