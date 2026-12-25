@@ -8,6 +8,43 @@ function timeLabel(value, now = new Date()) {
   return `${day} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+// The one place for status words. Tones: payable is amber, receivable is green,
+// waiting, recording and settled are grey.
+const LABELS = { payable: '待付款', receivable: '待收款', marked: '待确认收款', other: '待结清', settled: '已结清', invalid: '需补全' }
+
+function localToday(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+}
+
+// A trip settled as a whole holds every day until its last day has passed.
+function waitsForTripEnd(trip, today) {
+  return !!(trip && trip.settlement_cadence === 'trip' && trip.end_date && today <= trip.end_date)
+}
+
+// When a day that cannot be settled yet opens: the day after it.
+// `tomorrow` is true when that is the day after today.
+function settleDay(date, { today, trip } = {}) {
+  const now = today || localToday()
+  if (waitsForTripEnd(trip, now)) return { afterTrip: true, tomorrow: false, date: '' }
+  if (!date || date <= now) return { afterTrip: false, tomorrow: true, date: '' }
+  const next = new Date(date + 'T12:00:00')
+  next.setDate(next.getDate() + 1)
+  return { afterTrip: false, tomorrow: false, date: localToday(next) }
+}
+
+function settleDayText(when) {
+  if (when.afterTrip) return '旅行后'
+  if (when.tomorrow) return '明天'
+  const [, month, day] = when.date.split('-')
+  return `${Number(month)}月${Number(day)}日`
+}
+
+// The tag of a day that is still open: 「明天可结清」「1月2日可结清」「旅行后结清」.
+function recordingLabel(date, opts = {}) {
+  const when = settleDay(date, opts)
+  return when.afterTrip ? '旅行后结清' : settleDayText(when) + '可结清'
+}
+
 function nameOf(id, names, fallback = '同行人') {
   if (id == null || id === '') return fallback
   const value = names && (names[id] || names[String(id)])
@@ -39,7 +76,7 @@ function transferStatus(transfer, { currentId, names = {}, now = new Date() } = 
   const fromName = nameOf(from, names)
   const toName = nameOf(to, names)
   if (isSettled(transfer)) {
-    return { key: 'settled', label: '已结清', tone: 'settled', markedNote: '', canRevokeMark: false, markId: '' }
+    return { key: 'settled', label: LABELS.settled, tone: 'settled', markedNote: '', canRevokeMark: false, markId: '' }
   }
   if (isMarked(transfer)) {
     const when = timeLabel(markedAt(transfer), now)
@@ -50,13 +87,13 @@ function transferStatus(transfer, { currentId, names = {}, now = new Date() } = 
       return { key: 'waiting', label: `等${toName}确认`, tone: 'waiting', markedNote: payerNote, canRevokeMark: true, markId: markId(transfer) }
     }
     if (to === me) {
-      return { key: 'marked', label: `${fromName}已标记付款`, tone: 'marked', markedNote: payeeNote, canRevokeMark: false, markId: markId(transfer) }
+      return { key: 'marked', label: LABELS.marked, tone: 'receivable', markedNote: payeeNote, canRevokeMark: false, markId: markId(transfer) }
     }
-    return { key: 'other-marked', label: `${fromName}已标记付款`, tone: 'waiting', markedNote: otherNote, canRevokeMark: false, markId: markId(transfer) }
+    return { key: 'other-marked', label: LABELS.other, tone: 'waiting', markedNote: otherNote, canRevokeMark: false, markId: markId(transfer) }
   }
-  if (from === me) return { key: 'payable', label: '待付款', tone: 'pending', markedNote: '', canRevokeMark: false, markId: '' }
-  if (to === me) return { key: 'receivable', label: '待对方付款', tone: 'pending', markedNote: '', canRevokeMark: false, markId: '' }
-  return { key: 'other', label: '待结清', tone: 'plain', markedNote: '', canRevokeMark: false, markId: '' }
+  if (from === me) return { key: 'payable', label: LABELS.payable, tone: 'payable', markedNote: '', canRevokeMark: false, markId: '' }
+  if (to === me) return { key: 'receivable', label: LABELS.receivable, tone: 'receivable', markedNote: '', canRevokeMark: false, markId: '' }
+  return { key: 'other', label: LABELS.other, tone: 'waiting', markedNote: '', canRevokeMark: false, markId: '' }
 }
 
 const RANK = { payable: 0, marked: 1, waiting: 2, receivable: 3, 'other-marked': 4, other: 5, settled: 6 }
@@ -89,16 +126,30 @@ function aggregateStatus(transfers, opts = {}) {
   return rows.slice().sort((a, b) => (RANK[a.key] ?? 9) - (RANK[b.key] ?? 9))[0]
 }
 
+// The tag of one day, by what the viewer owes or is owed for that day alone.
+// A transfer across several days can point the other way; it only adds that a
+// payment was already marked.
+function dayStatus(day, opts = {}) {
+  if (!day) return { label: '', tone: '' }
+  if (day.status === 'recording') return { label: recordingLabel(day.date, opts), tone: 'recording' }
+  if (day.status === 'invalid') return { label: LABELS.invalid, tone: 'invalid' }
+  if (day.status === 'settled') return { label: LABELS.settled, tone: 'settled' }
+  const dates = opts.dates || (day.date ? [day.date] : [])
+  const stamped = (list) => (list || []).map((t) => preferBackendStatus(t, opts.marks, dates))
+  const across = stamped(day.transfers)
+  const own = aggregateStatus(stamped(day.pending && day.pending.length ? day.pending : day.transfers), opts)
+  if (!own.label) return day.status === 'pending' ? { label: LABELS.other, tone: 'waiting' } : { label: '', tone: '' }
+  if (own.key === 'payable' || own.key === 'receivable') {
+    const me = String(opts.currentId || '')
+    const side = own.key === 'payable' ? 'from_participant_id' : 'to_participant_id'
+    const marked = aggregateStatus(across.filter((t) => isMarked(t) && String(t[side] || '') === me), opts)
+    if (marked.label) return { label: marked.label, tone: marked.tone }
+  }
+  return { label: own.label, tone: own.tone }
+}
+
 function dayStatusLabel(day, opts = {}) {
-  if (!day) return ''
-  if (day.status === 'recording') return '记录中'
-  if (day.status === 'invalid') return '需补全'
-  if (day.status === 'settled') return '已结清'
-  const transfers = (day.transfers && day.transfers.length ? day.transfers : day.pending) || []
-  const withMarks = transfers.map((t) => preferBackendStatus(t, opts.marks, opts.dates || (day.date ? [day.date] : [])))
-  const status = aggregateStatus(withMarks, opts)
-  if (status.label) return status.label
-  return day.status === 'pending' ? '待结清' : ''
+  return dayStatus(day, opts).label
 }
 
 function attachMark(transfer, marks, dates) {
@@ -133,6 +184,12 @@ module.exports = {
   transferStatus,
   aggregateStatus,
   dayStatusLabel,
+  dayStatus,
+  settleDay,
+  settleDayText,
+  recordingLabel,
+  waitsForTripEnd,
+  LABELS,
   attachMark,
   preferBackendStatus,
   namesFromMembers,

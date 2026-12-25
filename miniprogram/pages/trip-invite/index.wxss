@@ -4,4 +4,7 @@
 .joined{margin-top:24rpx;padding:24rpx;background:var(--brand-green-subtle);color:var(--brand-green);border-radius:var(--radius-input);font-size:var(--font-body)}
 .claim-copy{margin:12rpx 0 20rpx}
 .claim-option{border:2rpx solid var(--border-divider);border-radius:20rpx;padding:24rpx;margin-top:16rpx}
-.claim-option.on{border-color:var(--brand-green);background:var(--brand-green-subtle)}
+.claim-option.on{border-color:var(--brand-green-selected);background:var(--brand-green-subtle)}
+.name-input{margin:24rpx 0 12rpx}
+.skip-name{background:none;color:var(--text-secondary);font-size:var(--font-label);margin-top:8rpx}
+.skip-name::after{border:0}

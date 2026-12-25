@@ -17,6 +17,7 @@ from app.api.idempotency import (
 from app.api.v1.trips import _not_found, require_trip_member
 from app.core.allocation import Allocation
 from app.core.business_time import business_today
+from app.core.limits import MAX_TRIP_MEMBERS
 from app.core.money import Money
 from app.core.settlement import (
     Adjustment,
@@ -115,9 +116,15 @@ class ExpenseInput(BaseModel):
 
 
 class PreviewRequest(BaseModel):
-    participants: list[str] = Field(min_length=1, max_length=2)
+    # Up to a full trip: the expense page previews every member's share.
+    participants: list[str] = Field(min_length=1, max_length=MAX_TRIP_MEMBERS)
     settlement_currency: str = Field(pattern=r"^[A-Z]{3}$")
     expenses: list[ExpenseInput] = Field(max_length=1000)
+
+
+class PublishRequest(PreviewRequest):
+    # Publishing keeps its two-person limit; only the preview was widened.
+    participants: list[str] = Field(min_length=1, max_length=2)
 
 
 def _calculate(body: PreviewRequest):
@@ -305,7 +312,7 @@ async def preview_settlement(
 )
 async def publish_settlement(
     trip_id: str,
-    body: PreviewRequest,
+    body: PublishRequest,
     http_request: Request,
     session: DbSession,
     user_id: CurrentUser,

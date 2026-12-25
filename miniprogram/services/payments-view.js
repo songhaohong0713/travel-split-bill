@@ -70,7 +70,8 @@ function build({ summary, trips, membersByTrip, now = new Date() }) {
         currency: t.currency,
         amount: t.amount,
         amountText: money.formatMoney(t.currency, t.amount),
-        title: `${from.speak} → ${to.speak}`,
+        // Nicknames on both sides; a viewer without one reads 「我」.
+        title: `${from.name} → ${to.name}`,
         other,
         place: `${tripNames[trip.id] || '旅行'} · ${range(t.dates)}`,
         // The shape the shared actions expect.

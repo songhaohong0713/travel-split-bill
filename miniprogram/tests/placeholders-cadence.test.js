@@ -175,7 +175,7 @@ test('trip detail: members who are not the owner cannot change cadence', async (
 
 function invitePage(api, wx = {}) {
   let definition
-  vm.runInNewContext(read('pages/trip-invite/index.js'), { Page(v) { definition = v }, require() { return api }, wx: { showToast() {}, redirectTo() {}, ...wx }, Promise, module: { exports: {} } })
+  vm.runInNewContext(read('pages/trip-invite/index.js'), { Page(v) { definition = v }, require(n) { return n.endsWith('/member-labels') ? require('../services/member-labels') : api }, wx: { showToast() {}, redirectTo() {}, ...wx }, Promise, module: { exports: {} } })
   return { ...definition, data: { ...definition.data }, setData(v) { this.data = { ...this.data, ...v } } }
 }
 

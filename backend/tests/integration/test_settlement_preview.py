@@ -81,3 +81,33 @@ def test_historical_rate_quote_returns_saved_metadata(client: TestClient, monkey
 
     assert response.status_code == 200
     assert response.json()['data']['effective_date'] == '2026-09-26'
+
+
+def test_preview_accepts_a_full_trip_and_publish_stays_two_person(client: TestClient) -> None:
+    headers = {"Authorization": f"Bearer {create_access_token('owner')}"}
+    trip = client.post('/v1/trips', headers=headers, json={'name': '香港', 'default_currency': 'CNY', 'timezone_offset_minutes': 0}).json()['data']
+    people = ['owner', 'b', 'c']
+    payload = {
+        'participants': people,
+        'settlement_currency': 'CNY',
+        'expenses': [{
+            'calculation_version': 'v3',
+            'expense_id': 'tram',
+            'payer_id': 'owner',
+            'reference_rate': '0.85471',
+            'items': [{'item_id': 'i', 'amount': {'currency': 'HKD', 'amount': '2.00'},
+                       'allocation': {'owner': '0.34', 'b': '0.33', 'c': '0.33'},
+                       'allocation_amounts': {'owner': '0.67', 'b': '0.67', 'c': '0.66'}}],
+        }],
+    }
+
+    response = client.post(f"/v1/trips/{trip['id']}/settlements/preview", headers=headers, json=payload)
+
+    assert response.status_code == 200
+    shares = response.json()['data']['groups'][0]['responsibility_by_participant']
+    assert sorted(shares) == sorted(people)
+
+    seven = {**payload, 'participants': people + ['d', 'e', 'f', 'g']}
+    assert client.post(f"/v1/trips/{trip['id']}/settlements/preview", headers=headers, json=seven).status_code == 422
+    published = client.post(f"/v1/trips/{trip['id']}/settlements/publish", headers={**headers, 'Idempotency-Key': 'k' * 32}, json=payload)
+    assert published.status_code == 422

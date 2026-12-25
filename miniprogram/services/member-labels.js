@@ -33,4 +33,17 @@ function memberLabel(options, id) {
   return member ? member.label : "同行人"
 }
 
-module.exports = { memberChoices, tripMemberChoices, memberLabel, memberLabelMap }
+// The nickname saved on 「我的」: the default for a new trip.
+function profileNickname() {
+  try { return String(wx.getStorageSync("profileNickname") || "").trim() } catch (_) { return "" }
+}
+
+// True when someone else on the trip already goes by this name.
+function nameTaken(name, others) {
+  const wanted = String(name || "").trim()
+  return !!wanted && (others || []).some((other) => String(other || "").trim() === wanted)
+}
+
+const NICKNAME_NOT_SAVED = "昵称没有保存，可在管理里修改"
+
+module.exports = { profileNickname, nameTaken, NICKNAME_NOT_SAVED, memberChoices, tripMemberChoices, memberLabel, memberLabelMap }

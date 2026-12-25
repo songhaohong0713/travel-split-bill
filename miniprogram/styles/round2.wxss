@@ -14,10 +14,9 @@ button::after { border:0; }
 .bottom-bar .primary { flex:1; }
 .bottom-note { display:block; text-align:center; font-size:var(--font-hint); color:var(--text-secondary); padding-bottom:16rpx; }
 .badge,.chip { display:inline-block; border-radius:40rpx; padding:9rpx 22rpx; font-size:var(--font-hint); font-weight:var(--weight-label); background:var(--brand-green-subtle); color:var(--brand-green); white-space:nowrap; }
-.badge.pending,.badge.payer_marked,.badge.payable,.badge.receivable,.badge.marked { background:var(--status-pending-bg); color:var(--status-pending); }
-.badge.waiting { background:var(--bg-subtle); color:var(--text-secondary); }
-.badge.recording { background:var(--bg-page); color:var(--text-secondary); }
-.badge.settled { background:var(--brand-green-subtle); color:var(--brand-green); }
+.badge.payable,.badge.invalid { background:var(--status-pending-bg); color:var(--status-pending); }
+.badge.receivable { background:var(--brand-green-subtle); color:var(--brand-green); }
+.badge.waiting,.badge.recording,.badge.settled { background:var(--bg-subtle); color:var(--text-secondary); }
 .danger,.error { color:var(--status-danger); }
 .error { display:block; font-size:var(--font-hint); line-height:1.6; margin:20rpx 0; }
 .field-label { display:block; font-size:var(--font-label); font-weight:var(--weight-label); color:var(--text-secondary); margin-bottom:var(--space-label-value); }
@@ -33,7 +32,7 @@ button::after { border:0; }
 .sheet-cover { position:fixed; z-index:50; inset:0; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; }
 .sheet { width:100%; box-sizing:border-box; background:var(--bg-surface); border-radius:40rpx 40rpx 0 0; padding:36rpx 40rpx calc(36rpx + env(safe-area-inset-bottom)); max-height:80vh; overflow:auto; }
 .sheet-option { padding:28rpx 8rpx; border-bottom:1rpx solid var(--bg-subtle); font-size:var(--font-body); }
-.chevron{width:12px;height:12px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-4px;flex-shrink:0;box-sizing:border-box}
+.chevron{width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:-3px 2px 0;flex-shrink:0;box-sizing:border-box}
 
 .primary:disabled{background:var(--bg-disabled);color:var(--text-placeholder)}
 .amount-input,.hero-value,.summary-value,.transfer-amount,.table-row,.t-amount{font-variant-numeric:tabular-nums}
