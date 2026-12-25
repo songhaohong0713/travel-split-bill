@@ -87,7 +87,7 @@
 .check.on{background:var(--text-primary);border-color:var(--text-primary)}
 .sharer-name{flex:1;min-width:0;font-size:var(--font-body);overflow:hidden;text-overflow:ellipsis}
 .sharer-input{width:180rpx;height:76rpx;padding:0 20rpx;border-radius:20rpx;background:var(--bg-surface);border:3rpx solid var(--brand-green);text-align:right;font-size:var(--font-body)}
-.chevron{width:12px;height:12px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin-top:-4px;flex-shrink:0;box-sizing:border-box}
-.chevron.up{transform:rotate(-135deg);margin-top:4px}
+.chevron{width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:-3px 2px 0;flex-shrink:0;box-sizing:border-box}
+.chevron.up{transform:rotate(-135deg);margin-top:2px}
 
 .prepay-card .actual-block:first-child{border-top:0;padding-top:0;margin-top:0}

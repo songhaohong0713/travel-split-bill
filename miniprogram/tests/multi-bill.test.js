@@ -59,9 +59,9 @@ test('rows follow 04d for every role, including placeholders and offsets',()=>{
  const iMarked=row({status:'marked',mark_id:'mk',from_participant_id:'me',to_participant_id:'lin'})
  assert.deepEqual([iMarked.subtitle,iMarked.revokeMark,iMarked.actions.length],['等小林确认',true,0])
  const owedToMe=row({status:'pending',from_participant_id:'zhou',to_participant_id:'me'})
- assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待对方付款',['复制账单','提醒','确认已收款']])
+ assert.deepEqual([owedToMe.subtitle,owedToMe.actions.map(a=>a.label)],['待收款',['复制账单','提醒','确认已收款']])
  const markedToMe=row({status:'marked',mark_id:'mk',from_participant_id:'zhou',to_participant_id:'me'})
- assert.deepEqual([markedToMe.subtitle,markedToMe.actions.map(a=>a.kind)],['阿周已标记付款',['confirm']])
+ assert.deepEqual([markedToMe.subtitle,markedToMe.actions.map(a=>a.kind)],['待确认收款',['confirm']])
  const toPlaceholder=row({status:'pending',from_participant_id:'me',to_participant_id:'mia'})
  assert.equal(toPlaceholder.subtitle,'Mia 是占位成员 · 确认后直接结清')
  assert.match(bill.confirmation(toPlaceholder,'paid').title,/确认已付给 Mia ¥40.00/)
@@ -132,7 +132,7 @@ test('combined settlement title follows the viewer after a payer mark',async()=>
  const payeeMembers=members.map(m=>({...m,nickname:m.nickname || (m.id==='me'?'鸡':m.nickname),is_current:m.id==='lin'}))
  const payee=loadPage({...api,listTripMembers:async()=>payeeMembers})
  await payee.onLoad({tripId:'t'})
- assert.equal(payee.data.statusLabel,'鸡已标记付款')
+ assert.equal(payee.data.statusLabel,'待确认收款')
 })
 
 test('only-mine stays hidden when every transfer involves the viewer',async()=>{

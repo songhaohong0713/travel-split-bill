@@ -14,8 +14,9 @@
 .trip-status{text-align:right;font-size:var(--font-body);font-weight:var(--weight-section);color:var(--brand-green)}
 .trip-status.invite{color:var(--status-pending)}
 .trip-status.settled{color:var(--text-secondary)}
-.trip-status.payable,.trip-status.pending,.trip-status.marked{color:var(--status-pending)}
-.trip-status.waiting{color:var(--text-secondary)}
+.trip-status.payable{color:var(--status-pending)}
+.trip-status.receivable{color:var(--brand-green)}
+.trip-status.waiting,.trip-status.recording{color:var(--text-secondary)}
 .sort-button{margin:0;background:var(--bg-surface);border-radius:40rpx;font-size:var(--font-label);line-height:60rpx;padding:0 24rpx}
 .sort-button.selected{outline:3rpx solid var(--brand-green)}
 .sort-caption{margin:36rpx 0 8rpx}

@@ -11,14 +11,16 @@ function decodeQuery(value){try{return decodeURIComponent(String(value || ''))}c
 function timeLabel(value){if(!value)return '';const d=new Date(value);const day=`${d.getMonth()+1}/${d.getDate()}`;const today=new Date();return `${d.toDateString()===today.toDateString()?'今天':day} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
 Page({
  data:{multi:false,onlyMine:false,mineFilterNeeded:false,hiddenMineCount:0,multiRows:[],splits:[],multiExpenses:[],expenseCount:0,transferCount:0,hasGroups:false,tripId:'',date:'',all:false,name:'',loading:true,busy:false,actingIndex:-1,actingKind:'',confirming:false,allSettled:false,loadedView:false,transferTitle:'转账',error:'',day:null,expenses:[],payments:[],pending:[],groupRows:[],previewGroups:[],scopeDates:[],scopeMessage:'',transfers:[],carry:[],carriedTo:[]},
- onLoad(q){this.selectedDates=q.date?[q.date]:q.dates?orderedDates(decodeQuery(q.dates).split(',').filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d))):null;if(this.selectedDates&&!this.selectedDates.length)this.selectedDates=null;if(wx.setNavigationBarTitle)wx.setNavigationBarTitle({title:q.date?'当天账单':'合并结清'});this.setData({tripId:q.tripId,date:q.date || '',all:!q.date,name:decodeQuery(q.name),title:q.date?ui.dateTitle(q.date):'合并结清',loadedView:true});return this.reload()},
+ onLoad(q){this.selectedDates=q.date?[q.date]:q.dates?orderedDates(decodeQuery(q.dates).split(',').filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d))):null;if(this.selectedDates&&!this.selectedDates.length)this.selectedDates=null;this.queryDates=q.date?null:this.selectedDates;if(wx.setNavigationBarTitle)wx.setNavigationBarTitle({title:q.date?'当天账单':'合并结清'});this.setData({tripId:q.tripId,date:q.date || '',all:!q.date,name:decodeQuery(q.name),title:q.date?ui.dateTitle(q.date):'合并结清',loadedView:true});return this.reload()},
  onShow(){if(this.loaded)return this.reload()},
+ // The trip as last listed: its name, and whether it is settled as a whole.
  async resolveTripName(){
-  if(this.data.name && this.data.name!=='旅行账本')return this.data.name
   const cached=offline.listCachedTrips().find(t=>t.id===this.data.tripId)
+  this.trip=cached || null
+  if(this.data.name && this.data.name!=='旅行账本')return this.data.name
   if(cached?.name)return cached.name
   if(typeof api.listTrips!=='function')return ''
-  try{return ((await api.listTrips()).find(t=>t.id===this.data.tripId)||{}).name || ''}catch(_){return ''}
+  try{this.trip=(await api.listTrips()).find(t=>t.id===this.data.tripId)||null;return (this.trip||{}).name || ''}catch(_){return ''}
  },
  async reload(){
   const requestId=(this.loadSequence||0)+1;this.loadSequence=requestId
@@ -29,7 +31,7 @@ Page({
    for(const record of records)record.ledger_summary=(ledger.expense_summaries || []).find(x=>x.id===record.id)
    this.ledgerPayments=ledger.payments || []
    this.ledger=ledger
-   if(members.length>2)return this.showMulti(ledger,records,members,tripName,requestId)
+   if(members.length>2)return await this.showMulti(ledger,records,members,tripName,requestId)
    const labels=memberLabelMap(members)
    const current=(members.find(m=>m.is_current) || {}).id
    const who=multiBill.people(members,current)
@@ -56,7 +58,8 @@ Page({
     return {...p,viewKey:p.id || p.currency,amountText:money.formatMoney(p.currency,p.amount),recipient,marked:!!mark,markId:mark && mark.id,markText:status.markedNote,statusLabel:status.label,revokeMark:status.canRevokeMark,from:labels[p.from_participant_id] || '同行人',to:labels[p.to_participant_id] || '同行人',fromNickname:nicknames[String(p.from_participant_id)] || '同行人',toNickname:nicknames[String(p.to_participant_id)] || '同行人',fromIsCurrent:p.from_participant_id===current,toIsCurrent:p.to_participant_id===current,fromAvatar:Array.from(labels[p.from_participant_id] || '同行人')[0],toAvatar:Array.from(labels[p.to_participant_id] || '同行人')[0],fromColor:(who[String(p.from_participant_id)]||{}).color||'#8F8C84',toColor:(who[String(p.to_participant_id)]||{}).color||'#8F8C84'}
    }
    const transfers=(day && day.status==='settled'?active.map(p=>({...ui.dayPayment(p,this.data.date,ledger.members || members.map(m=>m.id)),settled:true})):pending).map(transferView)
-   const compatibilityError=ledger.compatibilityError || '';const actionable=transfers.filter(t=>!t.settled && (t.recipient || !t.marked));const action=actionable[0];this.setData({name:tripName || this.data.name || '旅行账本',memberCount:members.length,compatibilityError,hasTransfers:transfers.length>0,transferTitle:transfers.length?(transfers[0].recipient?'收款':'付款'):'转账',allSettled:false,current,day,labels,expenses,expenseCount:expenses.length,payments,hasActivePayments:active.length>0,groupRows,hasGroups:groupRows.length>0,pending,transfers,transferCount:transfers.length,hasCarry:!!(day && day.carry_entries && day.carry_entries.length),carry:day && day.carry_entries || [],title:this.data.all?'合并结清':this.data.date?ui.dateTitle(this.data.date):'当天账单',original:ui.originalTotals(filtered),statusLabel:day?paymentStatus.dayStatusLabel({...day,pending:transfers,transfers},{currentId:current,names:paymentStatus.namesFromMembers(members),marks:ledger.payer_marks}):'',statusTone:day && day.status==='pending'?(paymentStatus.aggregateStatus(transfers,{currentId:current,names:paymentStatus.namesFromMembers(members)}).tone):day && day.status,billCurrency:groupRows.length===1?groupRows[0].currency:'',canSettle:!compatibilityError && !!(day && day.status==='pending' && actionable.length),paymentLabel:actionable.length>1?'处理 '+actionable.length+' 笔待结清':action?(action.recipient?'确认已收款 ':'我已付款 ')+action.amountText:transfers.length?'已标记付款，等待确认':'',payerWaiting:transfers.length>0 && actionable.length===0 && day?.status!=='settled',payerWaitNote:(transfers.find(t=>t.revokeMark) || {}).markText || '',payerWaitMarkId:(transfers.find(t=>t.revokeMark) || {}).markId || '',loading:this.data.all,historyPending:ledger.history_status==='pending'})
+   const dayTag=day?paymentStatus.dayStatus({...day,pending:transfers,transfers},{currentId:current,names:paymentStatus.namesFromMembers(members),marks:ledger.payer_marks,trip:this.trip}):{label:'',tone:''}
+   const compatibilityError=ledger.compatibilityError || '';const actionable=transfers.filter(t=>!t.settled && (t.recipient || !t.marked));const action=actionable[0];this.setData({name:tripName || this.data.name || '旅行账本',memberCount:members.length,compatibilityError,hasTransfers:transfers.length>0,transferTitle:transfers.length?(transfers[0].recipient?'收款':'付款'):'转账',allSettled:false,current,day,labels,expenses,expenseCount:expenses.length,payments,hasActivePayments:active.length>0,groupRows,hasGroups:groupRows.length>0,pending,transfers,transferCount:transfers.length,hasCarry:!!(day && day.carry_entries && day.carry_entries.length),carry:day && day.carry_entries || [],title:this.data.all?'合并结清':this.data.date?ui.dateTitle(this.data.date):'当天账单',original:ui.originalTotals(filtered),statusLabel:dayTag.label,statusTone:dayTag.tone,billCurrency:groupRows.length===1?groupRows[0].currency:'',canSettle:!compatibilityError && !!(day && day.status==='pending' && actionable.length),paymentLabel:actionable.length>1?'处理 '+actionable.length+' 笔待结清':action?(action.recipient?'确认已收款 ':'我已付款 ')+action.amountText:transfers.length?'已标记付款，等待确认':'',payerWaiting:transfers.length>0 && actionable.length===0 && day?.status!=='settled',payerWaitNote:(transfers.find(t=>t.revokeMark) || {}).markText || '',payerWaitMarkId:(transfers.find(t=>t.revokeMark) || {}).markId || '',loading:this.data.all,historyPending:ledger.history_status==='pending'})
    this.loaded=true
    if(this.data.all){
     if(!closed.length){this.setData({scopeMessage:'还没有待结清日期',loading:false});return}
@@ -64,25 +67,33 @@ Page({
     if(requestId!==this.loadSequence)return
     if(p.groups.length && p.dates && p.dates.length){scope=orderedDates(p.dates);this.selectedDates=scope;const visible=records.filter(r=>scope.includes(r.occurred_at));this.setData({expenses:visible.map(r=>({...money.expenseView(r,ledger.currency,labels),date:r.occurred_at})),expenseCount:visible.length,original:ui.originalTotals(visible)})}
     const history=active.filter(payment=>(payment.allocations||[]).some(a=>scope.includes(a.date)&&money.units(a.amount,payment.currency)!==BigInt(0))).map(payment=>({...ui.scopePayment(payment,scope,ledger.members || members.map(m=>m.id)),settled:true})).map(transferView)
-    const allTransfers=[...p.groups.map(transferView),...history.filter(t=>!p.groups.some(g=>g.currency===t.currency))],allActions=allTransfers.filter(t=>!t.settled && (t.recipient || !t.marked));this.setData({loading:false,allSettled:p.groups.length===0,transferTitle:allTransfers.length?(allTransfers[0].recipient?'收款':'付款'):'转账',hasTransfers:allTransfers.length>0,payerWaiting:p.groups.length>0 && !allActions.length,previewGroups:p.groups,scopeDates:scope,transferCount:allTransfers.length,transfers:allTransfers,canSettle:!compatibilityError && allActions.length>0,paymentLabel:allActions.length>1?'处理 '+allActions.length+' 笔待结清':allActions.length?(allActions[0].offset_only?'确认抵扣结清 ':allActions[0].recipient?'确认已收款 ':'我已付款 ')+allActions[0].amountText:allTransfers.length?'已标记付款，等待确认':'',scopeMessage:'包含：'+scope.map(d=>ui.dateTitle(d)).join('、'),statusLabel:p.groups.length===0?'已结清':paymentStatus.aggregateStatus(allTransfers,{currentId:current,names:paymentStatus.namesFromMembers(members)}).label,statusTone:p.groups.length===0?'settled':paymentStatus.aggregateStatus(allTransfers,{currentId:current,names:paymentStatus.namesFromMembers(members)}).tone,payerWaitNote:(allTransfers.find(t=>t.revokeMark) || {}).markText || '',payerWaitMarkId:(allTransfers.find(t=>t.revokeMark) || {}).markId || ''})
+    const allTransfers=[...p.groups.map(transferView),...history.filter(t=>!p.groups.some(g=>g.currency===t.currency))],allActions=allTransfers.filter(t=>!t.settled && (t.recipient || !t.marked));this.setData({loading:false,allSettled:p.groups.length===0,transferTitle:allTransfers.length?(allTransfers[0].recipient?'收款':'付款'):'转账',hasTransfers:allTransfers.length>0,payerWaiting:p.groups.length>0 && !allActions.length,previewGroups:p.groups,scopeDates:scope,transferCount:allTransfers.length,transfers:allTransfers,canSettle:!compatibilityError && allActions.length>0,paymentLabel:allActions.length>1?'处理 '+allActions.length+' 笔待结清':allActions.length?(allActions[0].offset_only?'确认抵扣结清 ':allActions[0].recipient?'确认已收款 ':'我已付款 ')+allActions[0].amountText:allTransfers.length?'已标记付款，等待确认':'',scopeMessage:'包含：'+scope.map(d=>ui.dateTitle(d)).join('、'),statusLabel:p.groups.length===0?paymentStatus.LABELS.settled:paymentStatus.aggregateStatus(allTransfers,{currentId:current,names:paymentStatus.namesFromMembers(members)}).label,statusTone:p.groups.length===0?'settled':paymentStatus.aggregateStatus(allTransfers,{currentId:current,names:paymentStatus.namesFromMembers(members)}).tone,payerWaitNote:(allTransfers.find(t=>t.revokeMark) || {}).markText || '',payerWaitMarkId:(allTransfers.find(t=>t.revokeMark) || {}).markId || ''})
    }
   }catch(e){if(requestId!==this.loadSequence)return;this.setData({loading:false,error:e.message || '账单暂时无法加载，请重试',transfers:[],previewGroups:[],scopeDates:[]})}
  },
  async showMulti(ledger,records,members,tripName,requestId){
   const currentId=(members.find(m=>m.is_current) || {}).id
   const scope=this.data.all?null:[this.data.date]
-  const filtered=records.filter(r=>this.data.all || r.occurred_at===this.data.date)
-  const view=multiBill.dayView({ledger,members,currentId,date:this.data.date,records:filtered})
+  let p=null
+  if(this.data.all){
+   // Combined settlement: the open proposal of every closed day. A failed
+   // preview is an error, never "nothing left to settle".
+   p=await api.previewPayment(this.data.tripId,null)
+   if(requestId!==this.loadSequence)return
+   // Only the days this settlement covers are counted and listed. Once all
+   // are settled the proposal names none: keep the days the page was opened for.
+   const asked=this.queryDates || []
+   this.selectedDates=p.dates && p.dates.length?orderedDates(p.dates):asked.length?asked:orderedDates((ledger.days || []).filter(d=>d.status!=='recording').map(d=>d.date))
+  }
+  const covered=this.selectedDates || []
+  const filtered=records.filter(r=>this.data.all?covered.includes(r.occurred_at):r.occurred_at===this.data.date)
+  const view=multiBill.dayView({ledger,members,currentId,date:this.data.date,records:filtered,trip:this.trip})
   let rows=view.rows
   if(this.data.all){
-   // Combined settlement: the open proposal of every closed day.
-   const p=await api.previewPayment(this.data.tripId,null).catch(e=>({transfers:[],error:e.message}))
-   if(requestId!==this.loadSequence)return
    const known=multiBill.people(members,currentId)
    const marks=(ledger.payer_marks || []).filter(m=>!m.revoked_at && !m.confirmed_payment_id && !m.stale)
    rows=(p.transfers || []).map(t=>{const mark=marks.find(m=>multiBill.sameTransfer(m,t) && money.units(m.amount,t.currency)===money.units(t.amount,t.currency))
 return multiBill.transferRow({...t,status:mark?'marked':'pending',mark_id:mark && mark.id,dates:mark?mark.dates:p.dates},{who:id=>known[String(id)] || {id,name:'已退出的成员',speak:'已退出的成员',initial:'?',color:'#8F8C84'},current:currentId,payments:ledger.payments,marks:ledger.payer_marks})})
-   this.selectedDates=p.dates || []
   }
   this.multiRows=rows
   this.multiSplits=this.data.all?[]:view.splits
@@ -92,7 +103,7 @@ return multiBill.transferRow({...t,status:mark?'marked':'pending',mark_id:mark &
   const multiStatus=this.data.all?paymentStatus.aggregateStatus(rows.map(r=>r.raw || r),{currentId,names}):{label:view.statusLabel,tone:view.status}
   const filterNeeded=multiBill.mineFilterNeeded(rows)
   const onlyMine=filterNeeded && this.data.onlyMine
-  this.setData({multi:true,loading:false,name:tripName || this.data.name || '旅行账本',memberCount:members.length,expenseCount:filtered.length,original:ui.originalTotals(filtered),statusLabel:this.data.all?(rows.length?multiStatus.label || '待结清':'已结清'):view.statusLabel,statusTone:this.data.all?(rows.length?multiStatus.tone:'settled'):view.status,day:view.day,multiStatus:this.data.all?'pending':view.status,transferSummary:this.data.all?`共 ${rows.length} 笔`:view.transferSummary,multiRows:multiBill.onlyMine(rows,onlyMine),multiCount:rows.length,splits:multiBill.onlyMineSplits(this.multiSplits,currentId,onlyMine),multiExpenses:view.expenses,carriedOut:view.carriedOut,unmatched:view.unmatched,footnote:view.footnote,timezoneNeedsSetup:ledger.timezone_offset_minutes===null,scope,onlyMine,mineFilterNeeded:filterNeeded,hiddenMineCount:onlyMine?multiBill.hiddenMineCount(rows):0,currentId})
+  this.setData({multi:true,loading:false,name:tripName || this.data.name || '旅行账本',memberCount:members.length,expenseCount:filtered.length,original:ui.originalTotals(filtered),statusLabel:this.data.all?(rows.length?multiStatus.label || paymentStatus.LABELS.other:paymentStatus.LABELS.settled):view.statusLabel,statusTone:this.data.all?(rows.length?multiStatus.tone || 'waiting':'settled'):view.statusTone,day:view.day,multiStatus:this.data.all?'pending':view.status,transferSummary:this.data.all?`共 ${rows.length} 笔`:view.transferSummary,multiRows:multiBill.onlyMine(rows,onlyMine),multiCount:rows.length,splits:multiBill.onlyMineSplits(this.multiSplits,currentId,onlyMine),multiExpenses:view.expenses,carriedOut:view.carriedOut,unmatched:view.unmatched,footnote:view.footnote,timezoneNeedsSetup:ledger.timezone_offset_minutes===null,scope,onlyMine,mineFilterNeeded:filterNeeded,hiddenMineCount:onlyMine?multiBill.hiddenMineCount(rows):0,currentId})
  },
  toggleMine(e){const on=!!e.detail.value && this.data.mineFilterNeeded
 this.setData({onlyMine:on,multiRows:multiBill.onlyMine(this.multiRows || [],on),splits:multiBill.onlyMineSplits(this.multiSplits || [],this.currentId,on),hiddenMineCount:on?multiBill.hiddenMineCount(this.multiRows || []):0})},

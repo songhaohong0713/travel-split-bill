@@ -158,7 +158,7 @@ test('the trip happening now becomes the green card and leaves the list',async()
  assert.match(p.data.featured.info,/· 4 人 · 每天结$/)
  assert.deepEqual([...p.data.featured.avatars.map(a=>a.initial)],['我','小','阿','M'])
  assert.equal(p.data.featured.todayText,'2 笔 · 12,480 JPY')
- assert.deepEqual([p.data.featured.balanceLabel,p.data.featured.balanceText],['待对方付款','¥486.00'])
+ assert.deepEqual([p.data.featured.balanceLabel,p.data.featured.balanceText],['待收款','¥486.00'])
  assert.deepEqual([...p.data.trips.map(t=>t.id)],['k'])
 })
 

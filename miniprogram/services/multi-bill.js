@@ -133,12 +133,12 @@ function transferRow(row, { who, current, payments, marks, now }) {
     return view
   }
   if (from.current) {
-    view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : '待付款'
-    view.statusLabel = '待付款'
+    view.subtitle = to.placeholder ? `${to.name} 是占位成员 · 确认后直接结清` : paymentStatus.LABELS.payable
+    view.statusLabel = paymentStatus.LABELS.payable
     view.actions = [{ kind: 'copyBill', label: '复制账单' }, { kind: 'copy', label: '复制金额' }, { kind: 'paid', label: '我已付款', primary: true }]
   } else if (to.current) {
-    view.subtitle = from.placeholder ? '占位成员' : '待对方付款'
-    view.statusLabel = from.placeholder ? '占位成员' : '待对方付款'
+    view.subtitle = from.placeholder ? '占位成员' : paymentStatus.LABELS.receivable
+    view.statusLabel = from.placeholder ? '占位成员' : paymentStatus.LABELS.receivable
     view.actions = from.placeholder
       ? [{ kind: 'copyBill', label: '复制账单' }, { kind: 'receivedFromPlaceholder', label: '标记已收' }]
       : [{ kind: 'copyBill', label: '复制账单' }, { kind: 'remind', label: '提醒' }, { kind: 'confirm', label: '确认已收款', primary: true }]
@@ -214,13 +214,13 @@ function expenseRows(records, ledger, who, labels) {
       title: view.title,
       meta: [shares.length ? `${shares.length} 人${even ? '平分' : '分摊'}` : '', by ? (by.current ? '我付' : `${by.name} 付`) : ''].filter(Boolean).join(' · '),
       originalText: view.originalText,
-      settlementText: view.settlementText && view.settlementText !== view.originalText ? '≈ ' + view.settlementText : '',
+      settlementText: view.settlementText && view.settlementText !== view.originalText ? view.settlementText.replace(/^(≈\s*)?/, '≈ ') : '',
     }
   })
 }
 
 // Everything the multi-member day bill shows.
-function dayView({ ledger, members, currentId, date, records, now = new Date() }) {
+function dayView({ ledger, members, currentId, date, records, trip, now = new Date() }) {
   const known = people(members, currentId)
   const who = (id) => known[String(id)] || unknown(id)
   const day = (ledger.days || []).find((d) => d.date === date) || null
@@ -231,10 +231,12 @@ function dayView({ ledger, members, currentId, date, records, now = new Date() }
   const carriedOut = (ledger.days || []).filter((d) => (d.carry_entries || []).some((c) => c.source_date === date)).map((d) => d.date)
   const open = rows.filter((r) => r.status !== 'settled').length
   const status = day ? day.status : 'recording'
+  const tag = paymentStatus.dayStatus(day || { status: 'recording', date }, { currentId, names: Object.fromEntries(Object.values(known).map((p) => [p.id, p.current ? '' : p.name])), marks: ledger.payer_marks, trip, now })
   return {
     day,
     status,
-    statusLabel: paymentStatus.dayStatusLabel(day, { currentId, names: Object.fromEntries(Object.values(known).map((p) => [p.id, p.current ? '' : p.name])), marks: ledger.payer_marks, now }) || ({ recording: '记录中', pending: '待结清', settled: '已结清', invalid: '需补全' }[status] || ''),
+    statusLabel: tag.label,
+    statusTone: tag.tone,
     rows,
     transferSummary: `共 ${rows.length} 笔 · 已结清 ${settled} 笔`,
     splits: day ? splitRows(day, who, order) : [],

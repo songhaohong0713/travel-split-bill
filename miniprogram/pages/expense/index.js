@@ -9,6 +9,8 @@ const multiBill=require('../../services/multi-bill')
 // time spent in the background does not use it up.
 const OCR_POLL_SECONDS=120
 function memberPeople(next){return multiBill.people((next.memberOptions||[]).map(m=>({id:m.id,nickname:m.nickname||m.label,is_current:String(m.id)===String(next.currentMemberId)||!!m.isCurrent,is_placeholder:!!m.placeholder})),next.currentMemberId)}
+// The viewer always comes first, whenever the member list is read again.
+function ownFirst(choices){return choices.slice().sort((a,b)=>Number(!!b.isCurrent)-Number(!!a.isCurrent))}
 function memberColor(who,id){return (who[String(id)]||{}).color||'#8F8C84'}
 function convertedMoney(next,amount,approx){const target=next.settlementCurrency||'CNY';return (next.currency!==target||next.actualPaymentAmount?money.formatCodeMoney:money.formatMoney)(target,amount,{approx:!!approx})}
 function memberFaces(next,rows){const who=memberPeople(next),chosen=new Set(form.sharers(next).map(m=>m.id)),byId=Object.fromEntries(rows.map(r=>[r.id,r])),empty=!String(next.amount||'').trim()
@@ -36,7 +38,7 @@ Page({
  async onShow(){
   if(this.data.loading||!this.data.tripId||typeof api.listTripMembers!=='function')return;
   const tripId=this.data.tripId,sequence=(this.memberSequence||0)+1;this.memberSequence=sequence;
-  try{const members=await api.listTripMembers(tripId);if(this.stopped||tripId!==this.data.tripId||sequence!==this.memberSequence)return;const labels=tripMemberChoices(members);this.sync({memberOptions:labels,memberLabels:labels.map(m=>m.label)})}catch(_){/* Keep the current form and retry names on the next entry. */}
+  try{const members=await api.listTripMembers(tripId);if(this.stopped||tripId!==this.data.tripId||sequence!==this.memberSequence)return;const labels=ownFirst(tripMemberChoices(members));this.sync({memberOptions:labels,memberLabels:labels.map(m=>m.label)})}catch(_){/* Keep the current form and retry names on the next entry. */}
  },
  retryLoad(){return this.onLoad(this.loadQuery || {})},
  async selectTrip(trip,loadOptions={}){
@@ -44,7 +46,7 @@ Page({
   let currencyReadFailed=false;
   const [members,records]=await Promise.all([api.listTripMembers(trip.id),typeof api.listExpenses==='function'?api.listExpenses(trip.id).catch(()=>{currencyReadFailed=true;return []}):Promise.resolve([])]);
   this.tripRecords=records;this.tripRecordsTripId=trip.id;
-  const current=members.find(m=>m.is_current)||members[0],options=tripMemberChoices(members).sort((a,b)=>Number(!!b.isCurrent)-Number(!!a.isCurrent)),recent=form.latestCurrency(records),currency=this.data.currencies.includes(recent)?recent:trip.default_currency||'CNY';
+  const current=members.find(m=>m.is_current)||members[0],options=ownFirst(tripMemberChoices(members)),recent=form.latestCurrency(records),currency=this.data.currencies.includes(recent)?recent:trip.default_currency||'CNY';
   const occurredAt=loadOptions.keepDate||loadOptions.editing||this.data.dateTouched?this.data.occurredAt:form.defaultOccurredAt(trip,this.data.today||form.dateString());
   this.sync({participantIds:options.map(m=>m.id),memberOptions:options,memberLabels:options.map(m=>m.label),payer:current&&String(current.id)||'',currentMemberId:current&&String(current.id),currentCreator:!!trip.is_owner||!!(current&&current.is_owner),currency,settlementCurrency:trip.default_currency||'CNY',actualPaymentCurrency:trip.default_currency||'CNY',customShares:{},occurredAt,currencyDefaultHint:currencyReadFailed?'未取得最近消费币种，请确认币种':recent?'沿用最近一次消费币种':''});
   if(!loadOptions.editing)this.refreshRate();

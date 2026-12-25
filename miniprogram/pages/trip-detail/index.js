@@ -78,8 +78,9 @@ Page({
         const open=(day.pending || []).filter(p=>Number(p.amount)>0),pending=open.filter(mine)
         const paid=ledger.payments.filter(p=>!p.revoked_at && p.allocations.some(a=>a.date===day.date))
         const names=paymentStatus.namesFromMembers(members)
-        const statusLabel=paymentStatus.dayStatusLabel(day,{currentId:current,names,marks:ledger.payer_marks}) || {recording:'记录中',pending:!pending.length?'待结清':'待付款',settled:'已结清',invalid:'需补全'}[day.status]
-        const statusTone=day.status==='pending'?(paymentStatus.aggregateStatus((day.transfers && day.transfers.length?day.transfers:pending).map(t=>paymentStatus.preferBackendStatus(t,ledger.payer_marks,[day.date])),{currentId:current,names}).tone || 'pending'):day.status
+        // The tag follows this day's own balance; a transfer across days can point the other way.
+        const status=paymentStatus.dayStatus({...day,pending:open},{currentId:current,names,marks:ledger.payer_marks,trip})
+        const statusLabel=status.label,statusTone=status.tone
         return {...day,title:ui.dateTitle(day.date),original:ui.originalTotals(list),statusLabel,statusTone,balanceText:pending.length?pending.map(p=>`${describe(p)} ${money.formatMoney(p.currency,p.amount)}`).join(' / '):day.status==='settled' && paid.length?'已转 '+paid.map(p=>money.formatMoney(p.currency,ui.dayPayment(p,day.date,ledger.members).amount)).join(' / '):day.status==='settled'?'无需转账':open.length?'其他成员之间待结清':'',hasCarry:Boolean(day.carry_entries && day.carry_entries.length)}
       })
       const card=ui.tripCard(trip,{day_count:days.length})

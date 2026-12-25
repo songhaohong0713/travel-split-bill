@@ -8,12 +8,12 @@ const now = new Date('2026-12-20T15:00:00')
 test('unmarked, marked and settled labels follow the viewer', () => {
   const pending = { currency: 'CNY', amount: '10.00', from_participant_id: 'me', to_participant_id: 'other', status: 'pending' }
   assert.equal(status.transferStatus(pending, { currentId: 'me', names }).label, '待付款')
-  assert.equal(status.transferStatus(pending, { currentId: 'other', names }).label, '待对方付款')
+  assert.equal(status.transferStatus(pending, { currentId: 'other', names }).label, '待收款')
 
   const marked = { ...pending, status: 'marked', mark: { id: 'm1', marked_at: '2026-12-20T14:20:00', marked_by: 'me' } }
   assert.equal(status.transferStatus(marked, { currentId: 'me', names, now }).label, '等驴确认')
   assert.equal(status.transferStatus(marked, { currentId: 'me', names, now }).markedNote, '今天 14:20 已标记付款')
-  assert.equal(status.transferStatus(marked, { currentId: 'other', names, now }).label, '鸡已标记付款')
+  assert.equal(status.transferStatus(marked, { currentId: 'other', names, now }).label, '待确认收款')
   assert.equal(status.transferStatus(marked, { currentId: 'other', names, now }).markedNote, '鸡 说已在今天 14:20 付款，收到后请确认')
 
   const settled = { ...pending, status: 'settled' }
@@ -31,7 +31,7 @@ test('day cards prefer the viewer transfer that still needs action', () => {
   }
   const marks = [{ id: 'm1', currency: 'CNY', amount: '10.00', from_participant_id: 'me', to_participant_id: 'other', dates: ['2026-12-19'], marked_at: '2026-12-20T14:20:00', marked_by: 'me' }]
   assert.equal(status.dayStatusLabel(day, { currentId: 'me', names, marks, now }), '等驴确认')
-  assert.equal(status.dayStatusLabel(day, { currentId: 'other', names, marks, now }), '鸡已标记付款')
+  assert.equal(status.dayStatusLabel(day, { currentId: 'other', names, marks, now }), '待确认收款')
 })
 
 test('backend day status wins over a leftover local mark match', () => {
