@@ -81,6 +81,7 @@ async def note_write_for_cleanup(request, call_next):
     finally:
         if request.method not in {"GET", "HEAD", "OPTIONS"}:
             app.state.cleanup_due = True
+            app.state.last_write = time.monotonic()
 
 
 @app.middleware("http")

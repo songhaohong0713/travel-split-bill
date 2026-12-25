@@ -32,6 +32,10 @@ class Storage:
         self.failing = failing
         self.deleted = []
 
+    async def list_inbox(self):
+        self.listed = getattr(self, "listed", 0) + 1
+        return []
+
     async def delete(self, key):
         if self.failing:
             raise receipt_files.ReceiptStorageError("down")
@@ -111,3 +115,40 @@ def test_only_writes_ask_for_a_cleanup_round():
         assert app.state.cleanup_due is False
         client.post("/v1/trips", json={})
         assert app.state.cleanup_due is True
+
+
+def test_the_inbox_is_listed_after_start_and_then_only_after_a_write(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(receipt_cleanup.time, "monotonic", lambda: clock[0])
+    storage = Storage()
+    application = state(Queue(), storage)
+
+    async def rounds():
+        for _ in range(200):
+            await asyncio.sleep(0)
+
+    async def scenario():
+        task = asyncio.create_task(
+            receipt_cleanup.cleanup_loop(application, interval=0)
+        )
+        await rounds()
+        assert storage.listed == 1
+        clock[0] += 3 * 3600  # idle for hours: nothing is listed
+        await rounds()
+        assert storage.listed == 1
+        application.state.last_write = clock[0]
+        await rounds()
+        assert storage.listed == 2
+        clock[0] += 599  # not yet ten minutes
+        await rounds()
+        assert storage.listed == 2
+        clock[0] += 1
+        await rounds()
+        assert storage.listed == 3
+        clock[0] += 2 * 3600  # the two hours after the write are over
+        await rounds()
+        assert storage.listed == 3
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(scenario())
